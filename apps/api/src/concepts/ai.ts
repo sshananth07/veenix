@@ -59,7 +59,10 @@ export async function restyle(photo: Buffer, ext: string, brief: string): Promis
   return Buffer.from(b64, "base64");
 }
 
-/** A photoreal dollhouse cut-away of the redesigned room, as WebP on a plain light grey background. Every photo is sent as bytes. */
+/**
+ * A photoreal dollhouse cut-away of the redesigned room, as WebP on a pure white background (the chat blends the white
+ * into its own, since the model refuses a transparent one). Every photo is sent as bytes.
+ */
 export async function dollhouse(restyled: Buffer, originals: { photo: Buffer; ext: string }[], brief: string): Promise<Buffer> {
   if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set, so room concepts can't be made");
   client ??= new OpenAI({ apiKey: env.OPENAI_API_KEY, timeout: 180_000, maxRetries: 0 });
@@ -72,7 +75,7 @@ export async function dollhouse(restyled: Buffer, originals: { photo: Buffer; ex
       // The same way round as the 3D room, so its layout can be read back onto it (plan 18).
       "View it from above and behind where the first photo was taken, so the wall that photo faces is the far wall. " +
       "The first image is the redesigned room: keep its finishes, colours, furniture and lighting. The other images show the same room before; use them for walls the first image doesn't show. " +
-      "Keep every wall, door, window and piece of furniture where the photos show them. Thick walls with clean dark cut tops, realistic textures, soft daylight, architectural visualisation quality, on a plain light grey studio background. Do not change the layout.",
+      "Keep every wall, door, window and piece of furniture where the photos show them. Thick walls with clean dark cut tops, realistic textures, soft daylight, architectural visualisation quality, on a plain pure white (#FFFFFF) background with only a soft shadow under the room. Do not change the layout.",
     quality: "high",
     size: "auto",
     background: "opaque", // gpt-image-2 refused "transparent" (400) on 2026-11-06

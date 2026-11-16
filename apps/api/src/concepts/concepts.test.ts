@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { Types } from "mongoose";
 import { convertLeadInput, conceptPatchInput, FURNITURE, type Room, type RoomDescription } from "@veenix/shared";
 import "../assistant/tools.concepts";
@@ -76,10 +76,32 @@ const storePhoto = (byte: number) => asOwner(async () => {
 });
 const photos = (keys: string[]) => keys.map((key) => ({ key, name: "r.jpg", kind: "photo" as const }));
 const latest = () => asOwner(() => DesignConceptModel.findOne().sort({ _id: -1 }).lean());
+const CONCEPT_JOBS = { $in: ["concept.generate", "concept.render"] };
+/**
+ * Waits out the concept jobs a background kick started (enqueue runs due jobs without awaiting them), so none is still
+ * running when the next test, or the next test file in this worker, starts.
+ */
+const settle = () =>
+  vi.waitFor(async () => {
+    const busy = await JobModel.exists({ type: CONCEPT_JOBS, $or: [{ status: "running" }, { status: "pending", runAt: { $lte: new Date() } }] });
+    if (busy) throw new Error("concept jobs still running");
+  }, { timeout: 15_000, interval: 25 });
 /** Runs the queued concept jobs now, however far their retry was pushed back. */
 async function runJobs() {
-  await JobModel.updateMany({ type: { $in: ["concept.generate", "concept.render"] }, status: "pending" }, { $set: { runAt: new Date(0) } });
+  await JobModel.updateMany({ type: CONCEPT_JOBS, status: "pending" }, { $set: { runAt: new Date(0) } });
   await runDue();
+  await settle();
+}
+/** A ready concept whose render hasn't started: made while today's budget is used up, which skips the automatic render. */
+async function readyConcept() {
+  await start();
+  await redis.set(spendKey(String(org)), DAILY_SPEND_CAP_MICROS);
+  try {
+    await runJobs();
+  } finally {
+    await redis.del(spendKey(String(org)));
+  }
+  return (await latest())!;
 }
 
 beforeAll(async () => {
@@ -94,6 +116,8 @@ beforeAll(async () => {
     return key;
   });
 });
+
+afterAll(settle);
 
 beforeEach(async () => {
   // Earlier tests' concepts move out of the 24-hour quota window (the quota test uses its own org).
@@ -198,9 +222,7 @@ describe("generate_room_concept", () => {
 
 describe("concept.generate job", () => {
   it("stores the image in our bucket and the resolved, fitted room", async () => {
-    await start();
-    await runJobs();
-    const c = (await latest())!;
+    const c = await readyConcept();
     expect(c.status).toBe("ready");
     expect(c.imageKey).toMatch(new RegExp(`^orgs/${org}/concepts/.+\\.jpg$`));
     expect(await getObject(c.imageKey!)).toEqual(RESTYLED);
@@ -282,12 +304,23 @@ describe("concept.generate job", () => {
 });
 
 describe("presentation render", () => {
-  async function readyConcept() {
+  const renderJobs = (id: Types.ObjectId) => asOwner(() => JobModel.countDocuments({ type: "concept.render", "payload.conceptId": String(id) }));
+
+  it("starts the render as soon as the concept is ready, so the chat shows it", async () => {
     await start();
     await runJobs();
-    return (await latest())!;
-  }
-  const renderJobs = (id: Types.ObjectId) => asOwner(() => JobModel.countDocuments({ type: "concept.render", "payload.conceptId": String(id) }));
+    const c = (await latest())!;
+    expect(await renderJobs(c._id)).toBe(1);
+    expect(dollhouse).toHaveBeenCalledTimes(1);
+    expect((await asOwner(() => svc.get(c._id))).renderUrl).toContain(c.renderKey!);
+  });
+
+  it("doesn't start the render by itself once today's budget is used up", async () => {
+    const c = await readyConcept();
+    expect(c.renderStatus).toBe("none");
+    expect(await renderJobs(c._id)).toBe(0);
+    expect(dollhouse).not.toHaveBeenCalled();
+  });
 
   it("starts a render only for a ready concept, and only once", async () => {
     await start();
@@ -513,11 +546,6 @@ describe("review fixes", () => {
 });
 
 describe("layout from the render", () => {
-  async function readyConcept() {
-    await start();
-    await runJobs();
-    return (await latest())!;
-  }
   async function rendered(id: Types.ObjectId) {
     await asOwner(() => svc.render(id));
     await runJobs();

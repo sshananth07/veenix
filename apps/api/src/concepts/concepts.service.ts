@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import mongoose, { Types } from "mongoose";
-import { can, fitRoom, upgradeRoom, type ConceptDto, type ConceptPatchInput, type Role } from "@veenix/shared";
+import { can, fitRoom, upgradeRoom, type ConceptDto, type ConceptPatchInput, type Role, type Room } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
@@ -34,6 +34,23 @@ export async function startConcept(
   const [concept] = await DesignConceptModel.create([{ ...input, name: input.brief.slice(0, 60), conversationId, createdBy: ctx().userId }]);
   await enqueue("concept.generate", { conceptId: String(concept._id), userId: String(ctx().userId) });
   return concept;
+}
+
+/**
+ * Marks a generated concept ready and starts its presentation render, which is what the chat shows; over today's budget
+ * it stays without one. Null when the concept wasn't generating any more.
+ */
+export async function readyWithRender(id: Types.ObjectId, room: Room | null) {
+  const render = !(await overSpendCap(String(ctx().orgId)));
+  return tx(async () => {
+    const c = await DesignConceptModel.findOneAndUpdate(
+      { _id: id, status: "generating" },
+      { $set: { status: "ready", room, ...(render ? { renderStatus: "generating" } : {}) } },
+      { new: true },
+    ).lean();
+    if (c && render) await enqueue("concept.render", { conceptId: String(id), userId: String(ctx().userId) });
+    return c;
+  });
 }
 
 export async function toDto(c: DesignConcept): Promise<ConceptDto> {

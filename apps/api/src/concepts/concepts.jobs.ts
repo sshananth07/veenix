@@ -14,6 +14,7 @@ import { WhatsAppLinkModel } from "../whatsapp/link.model";
 import { addConversationNote } from "../assistant/turn";
 import { describeContents, describeRoom, dollhouse, restyle } from "./ai";
 import { DesignConceptModel, type DesignConcept } from "./concept.model";
+import { readyWithRender } from "./concepts.service";
 
 const log = new Logger("Concepts");
 const FAILED = "The room concept didn't work. Please try again.";
@@ -58,7 +59,7 @@ const photosOf = (c: Pick<DesignConcept, "sourceKey" | "extraKeys">) =>
   Promise.all([c.sourceKey, ...(c.extraKeys ?? [])].map(async (k) => ({ photo: await getObject(k), ext: extname(k).toLowerCase() })));
 
 /**
- * The on-demand presentation render, then the 3D room's contents laid out from it (plan 18). Neither is paid for again
+ * The presentation render (started once the concept is ready), then the 3D room's contents laid out from it (plan 18). Neither is paid for again
  * on a retry. The layout replaces the room only while nobody has edited it; otherwise it's kept for Match render.
  */
 export async function renderConcept(id: Types.ObjectId) {
@@ -112,7 +113,7 @@ export async function generateConcept(id: Types.ObjectId) {
     log.warn(`Concept ${id} has no 3D room: ${e instanceof Error ? e.message : e}`);
   }
 
-  const done = await DesignConceptModel.findOneAndUpdate({ _id: id, status: "generating" }, { $set: { status: "ready", room } }, { new: true }).lean();
+  const done = await readyWithRender(id, room);
   if (done) await conceptFinished(done as DesignConcept);
 }
 
