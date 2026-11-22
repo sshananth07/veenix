@@ -6,6 +6,7 @@ const userSchema = new Schema(
     email: { type: String, required: true, lowercase: true, index: true },
     name: { type: String, default: "" },
     platformRole: { type: String, enum: ["superadmin", null], default: null },
+    avatarKey: { type: String, default: null }, // profile photo in storage; served through short-lived links
   },
   { collection: "app_users", timestamps: true },
 );

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FolderKanban, Home, ListChecks, LogOut, Settings, Truck, Users } from "lucide-react";
+import { BarChart3, CircleUserRound, FolderKanban, Home, ListChecks, LogOut, Settings, Truck, Users } from "lucide-react";
 import { can, type MeDto, type Permission, type Role } from "@veenix/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -23,7 +23,17 @@ const LINKS: { href: string; label: string; icon: typeof Home; needs?: Permissio
   { href: "/settings", label: "Settings", icon: Settings, needs: "org:manage" },
 ];
 
-export function NavBar({ userName, orgs, currentOrgId, role }: { userName: string; orgs: MeDto["memberships"]; currentOrgId: string; role: Role }) {
+export function NavBar({
+  user,
+  orgs,
+  currentOrgId,
+  role,
+}: {
+  user: { name: string; email: string; avatarUrl: string | null };
+  orgs: MeDto["memberships"];
+  currentOrgId: string;
+  role: Role;
+}) {
   const pathname = usePathname();
   const links = LINKS.filter((l) => !l.needs || can(role, l.needs));
   return (
@@ -68,12 +78,24 @@ export function NavBar({ userName, orgs, currentOrgId, role }: { userName: strin
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button aria-label="Account menu" className="rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
-                <Avatar name={userName} className="h-9 w-9" />
+                <Avatar name={user.name} src={user.avatarUrl} className="h-9 w-9" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{userName}</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="flex items-center gap-3 py-2 font-normal">
+                <Avatar name={user.name} src={user.avatarUrl} className="h-9 w-9" />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{user.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+                </span>
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/profile">
+                  <CircleUserRound className="mr-2 h-4 w-4" />
+                  Profile
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={async () => {
                   await authClient.signOut();

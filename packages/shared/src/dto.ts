@@ -155,7 +155,7 @@ export interface OrgDto {
   defaultMarkupPct: number; minMarkupPct: number; sstBps: number;
 }
 export interface MeDto {
-  user: { id: Id; name: string; email: string; platformRole: "superadmin" | null };
+  user: { id: Id; name: string; email: string; platformRole: "superadmin" | null; avatarUrl: string | null };
   memberships: { orgId: Id; companyName: string; role: Role }[];
 }
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }

@@ -9,6 +9,7 @@ import { audit } from "../audit/audit";
 import { env } from "../config/env";
 import { queueMail } from "../mail/mail";
 import { UserModel } from "../users/user.model";
+import { claim, downloadUrl, removeObject } from "../storage/storage";
 import { OrgModel, type Org } from "./org.model";
 import { MembershipModel } from "./membership.model";
 import { InvitationModel } from "./invitation.model";
@@ -30,11 +31,24 @@ export class OrgsService {
   async me(): Promise<MeDto> {
     const u = currentUser();
     const memberships = await MembershipModel.find({ userId: u.id, status: "active" }).lean();
-    const orgs = await OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) }, status: "active" }).lean();
+    const [orgs, stored] = await Promise.all([
+      OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) }, status: "active" }).lean(),
+      UserModel.findById(u.id).select("avatarKey").lean(),
+    ]);
+    const avatarUrl = stored?.avatarKey ? await downloadUrl(stored.avatarKey, "avatar", true, 3_600) : null;
     return {
-      user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole },
+      user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole, avatarUrl },
       memberships: orgs.map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
     };
+  }
+
+  /** Sets or removes the signed-in user's profile photo; the old one is deleted from storage. */
+  async setAvatar(ref: { key: string; name: string } | null) {
+    const u = currentUser();
+    const avatarKey = ref ? (await claim(ref, "avatars")).path : null;
+    const before = await UserModel.findOneAndUpdate({ _id: u.id }, { $set: { avatarKey } }).select("avatarKey").lean();
+    if (before?.avatarKey && before.avatarKey !== avatarKey) await removeObject(before.avatarKey);
+    return this.me();
   }
 
   async create(input: { companyName: string }) {

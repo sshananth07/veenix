@@ -112,7 +112,7 @@ export const CONTENT_TYPES: Record<string, string> = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-export const UPLOAD_PURPOSES = ["quotes", "invoices", "photos", "vo", "files", "logos"] as const;
+export const UPLOAD_PURPOSES = ["quotes", "invoices", "photos", "vo", "files", "logos", "avatars"] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 const IMAGE_EXT = [".png", ".jpg", ".jpeg", ".webp"];
@@ -124,5 +124,6 @@ export const UPLOAD_RULES: Record<UploadPurpose, { exts: string[]; label: string
   vo: { exts: DOCUMENT_EXT, label: "Upload a PDF, PNG, JPG or WEBP file" },
   photos: { exts: IMAGE_EXT, label: "Upload a PNG, JPG or WEBP image" },
   logos: { exts: IMAGE_EXT, label: "Upload a PNG, JPG or WEBP image" },
+  avatars: { exts: IMAGE_EXT, label: "Upload a PNG, JPG or WEBP image" },
   files: { exts: Object.keys(CONTENT_TYPES), label: "Upload a PDF, image, Word or Excel file" },
 };

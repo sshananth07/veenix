@@ -4,6 +4,8 @@ import { OrgsService } from "./orgs.service";
 import { MembershipModel } from "./membership.model";
 import { runWithCtx, setUser } from "../common/context";
 import { asOrg, newId } from "../../test/ctx";
+import { ensureBucket, getObject, newKey, putObject } from "../storage/storage";
+import { UserModel } from "../users/user.model";
 
 const svc = new OrgsService();
 const asUser = <T>(user: { id: ReturnType<typeof newId>; email: string }, fn: () => Promise<T>) =>
@@ -34,5 +36,32 @@ describe("OrgsService", () => {
     await expect(asAdmin(() => svc.changeRole(adminMembership!._id, "owner"))).rejects.toThrow("Only an owner can grant or remove the owner role");
     await expect(asUser(owner, () => asOrg(orgId, () => svc.changeRole(ownerMembership!._id, "admin"), { userId: owner.id, role: "owner" }))).rejects.toThrow("You can't change your own role");
     await expect(asAdmin(() => svc.remove(ownerMembership!._id))).rejects.toThrow("Only an owner can grant or remove the owner role");
+  });
+
+  it("sets, replaces and removes the profile photo, deleting the old file", async () => {
+    await ensureBucket();
+    const me = { id: newId(), email: "photo@x.my" };
+    await UserModel.create([{ _id: me.id, authSubject: "auth|photo", email: me.email }]);
+    const orgId = newId(), other = newId();
+    const inOrg = <T>(fn: () => Promise<T>, o = orgId) => asUser(me, () => asOrg(o, fn, { userId: me.id }));
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    const upload = (o = orgId) => inOrg(async () => {
+      const key = newKey("avatars", ".png");
+      await putObject(key, png, "image/png");
+      return { key, name: "me.png" };
+    }, o);
+
+    const first = await upload();
+    expect((await inOrg(() => svc.setAvatar(first))).user.avatarUrl).toContain(first.key);
+    const second = await upload();
+    await inOrg(() => svc.setAvatar(second));
+    await expect(getObject(first.key)).rejects.toThrow(); // the replaced photo is gone
+
+    // Another org's upload can't be claimed from this org.
+    const foreign = await upload(other);
+    await expect(inOrg(() => svc.setAvatar(foreign))).rejects.toThrow("PNG, JPG or WEBP");
+
+    expect((await inOrg(() => svc.setAvatar(null))).user.avatarUrl).toBeNull();
+    await expect(getObject(second.key)).rejects.toThrow();
   });
 });
