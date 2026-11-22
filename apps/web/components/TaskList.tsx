@@ -13,7 +13,7 @@ export function TaskList({ tasks, canDelete, showProject = true }: { tasks: Task
       <div className="rounded-xl border border-dashed bg-card px-6 py-10 text-center">
         <ListChecks className="mx-auto size-8 text-muted-foreground" />
         <p className="mt-2 font-semibold">No tasks</p>
-        <p className="text-sm text-muted-foreground">Ask the assistant to create one, e.g. &ldquo;remind me to order tiles on Friday&rdquo;.</p>
+        <p className="text-sm text-muted-foreground">Ask VeenBot to create one, e.g. &ldquo;remind me to order tiles on Friday&rdquo;.</p>
       </div>
     );
   }
@@ -39,7 +39,7 @@ export function TaskList({ tasks, canDelete, showProject = true }: { tasks: Task
                 )}
                 {t.fromAssistant && (
                   <span className="flex items-center gap-1">
-                    <Bot className="size-3" aria-hidden /> From the assistant
+                    <Bot className="size-3" aria-hidden /> From VeenBot
                   </span>
                 )}
               </p>

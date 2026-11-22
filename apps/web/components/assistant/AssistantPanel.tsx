@@ -29,15 +29,15 @@ export function AssistantToggle() {
       type="button"
       onClick={() => setOpen(!open)}
       aria-pressed={open}
-      aria-label="AI Assistant"
-      title="AI Assistant"
+      aria-label="VeenBot"
+      title="VeenBot"
       className={cn(
         "flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-medium transition-colors",
         open ? "border-primary/30 bg-primary/10 text-primary" : "bg-card hover:bg-muted",
       )}
     >
       <Bot className="size-4" aria-hidden />
-      <span className="hidden @[63rem]:inline">AI Assistant</span>
+      <span className="hidden @[63rem]:inline">VeenBot</span>
     </button>
   );
 }
@@ -112,7 +112,7 @@ function PanelBody() {
   const subtitle = view === "chat" ? (conv?.projectName ?? (!chatId && pageProject ? "About this project" : null)) : null;
   return (
     <aside
-      aria-label="AI Assistant"
+      aria-label="VeenBot"
       className="fixed inset-0 z-40 flex flex-col bg-card lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-[420px] lg:shrink-0 lg:border-l"
     >
       <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
@@ -143,7 +143,7 @@ function PanelBody() {
         >
           <History className="size-4" />
         </button>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className={iconButton}>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close VeenBot" className={iconButton}>
           <X className="size-4" />
         </button>
       </header>
@@ -466,7 +466,7 @@ function Composer({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={busy ? "Ask a follow-up…" : "Ask anything, or tell me what happened"}
-          aria-label="Message the assistant"
+          aria-label="Message VeenBot"
           className="field-sizing-content block max-h-40 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 text-sm outline-none placeholder:text-muted-foreground"
         />
         <div className="flex items-center gap-1 px-2 pb-2">
@@ -503,7 +503,7 @@ function Composer({
           </button>
         </div>
       </div>
-      <p className="text-center text-xs text-muted-foreground">The assistant can make mistakes. Check what it changes.</p>
+      <p className="text-center text-xs text-muted-foreground">VeenBot can make mistakes. Check what it changes.</p>
     </div>
   );
 }

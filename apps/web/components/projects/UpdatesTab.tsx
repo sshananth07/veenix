@@ -59,7 +59,7 @@ export function UpdatesTab({ projectId, updates, tasks, canWrite, canDeleteTasks
           <div className="rounded-xl border border-dashed bg-card px-6 py-12 text-center">
             <ClipboardList className="mx-auto size-8 text-muted-foreground" />
             <p className="mt-2 font-semibold">No updates yet</p>
-            <p className="text-sm text-muted-foreground">Add one here, or tell the assistant what happened on site.</p>
+            <p className="text-sm text-muted-foreground">Add one here, or tell VeenBot what happened on site.</p>
           </div>
         ) : (
           <ul className="space-y-3">
@@ -72,7 +72,7 @@ export function UpdatesTab({ projectId, updates, tasks, canWrite, canDeleteTasks
                     <span>{formatDateTime(u.createdAt)}</span>
                     {u.fromAssistant && (
                       <span className="flex items-center gap-1">
-                        <Bot className="size-3" aria-hidden /> Through the assistant
+                        <Bot className="size-3" aria-hidden /> Through VeenBot
                       </span>
                     )}
                   </p>

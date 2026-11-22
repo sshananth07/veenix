@@ -70,7 +70,7 @@ function AssistantReply({ message, onChange, onDraft }: Props) {
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-          Assistant
+          VeenBot
         </p>
         {(hasSteps || message.seconds != null) && (
           <button
