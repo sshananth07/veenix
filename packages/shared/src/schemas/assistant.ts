@@ -21,6 +21,16 @@ export const taskInput = z.strictObject({
   leadId: objectId.nullable().default(null),
 });
 export type TaskInput = z.infer<typeof taskInput>;
+/** Editing a task: what's sent replaces what's stored; null clears the due date or assignee. */
+export const taskPatchInput = z.strictObject({
+  title: z.string().trim().min(1, "Give the task a title").max(200).optional(),
+  assigneeId: objectId.nullable().optional(),
+  dueAt: z.coerce.date().nullable().optional(),
+  projectId: objectId.nullable().optional(),
+  /** Moves the task on the board. "in_progress" is an open task that has been started. */
+  stage: z.enum(["todo", "in_progress", "done"]).optional(),
+});
+export type TaskPatchInput = z.infer<typeof taskPatchInput>;
 
 export const assistantMessageInput = z.strictObject({
   /** null starts a new chat, linked to projectId when sent from a project. */

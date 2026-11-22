@@ -19,6 +19,31 @@ export async function deleteSiteUpdate(id: string): Promise<ActionResult> {
   return r;
 }
 
+/** The task form's fields. Times are typed in Malaysian time; "none" in a picker means nobody / no project. */
+function taskFields(formData: FormData) {
+  const due = str(formData, "dueAt");
+  const pick = (key: string) => (str(formData, key) === "none" ? null : str(formData, key) || null);
+  return { title: str(formData, "title"), dueAt: due ? `${due}:00+08:00` : null, assigneeId: pick("assigneeId"), projectId: pick("projectId") };
+}
+
+export async function createTask(formData: FormData): Promise<ActionResult> {
+  const r = await apiAction("/tasks", { method: "POST", body: { ...taskFields(formData), leadId: null } });
+  revalidatePath("/", "layout");
+  return r;
+}
+
+export async function updateTask(id: string, formData: FormData): Promise<ActionResult> {
+  const r = await apiAction(`/tasks/${id}`, { method: "PATCH", body: taskFields(formData) });
+  revalidatePath("/", "layout");
+  return r;
+}
+
+export async function moveTask(id: string, stage: "todo" | "in_progress" | "done"): Promise<ActionResult> {
+  const r = await apiAction(`/tasks/${id}`, { method: "PATCH", body: { stage } });
+  revalidatePath("/", "layout");
+  return r;
+}
+
 export async function completeTask(id: string): Promise<ActionResult> {
   const r = await apiAction(`/tasks/${id}/complete`, { method: "POST" });
   revalidatePath("/", "layout");

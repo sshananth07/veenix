@@ -194,8 +194,12 @@ export interface SiteUpdateDto {
 }
 export interface TaskDto {
   id: Id; title: string; status: "open" | "done"; dueAt: Date | null; assigneeId: Id | null; assigneeName: string | null;
-  projectId: Id | null; projectName: string | null; leadId: Id | null; fromAssistant: boolean; createdAt: Date;
+  projectId: Id | null; projectName: string | null; leadId: Id | null; fromAssistant: boolean; createdAt: Date; doneAt: Date | null;
+  /** Set while an open task is in progress; status stays "open", so everything counting open tasks still counts it. */
+  startedAt: Date | null;
 }
+/** Someone a task can be assigned to: an active member, without their email. */
+export interface TaskAssigneeDto { userId: Id; name: string }
 
 // ---- Assistant ---------------------------------------------------------------
 /** The signed-in user's linked WhatsApp number. `available` is false until Veenix's WhatsApp number is configured. */
