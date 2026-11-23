@@ -1,6 +1,9 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { composeAddress, CONVERT_STAGES, convertLeadInput, formatDate, formatDateTime, hasStructuredAddress, LEAD_SOURCES, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput } from "@veenix/shared";
+import {
+  composeAddress, CONVERT_STAGES, convertLeadInput, formatDate, formatDateTime, formatMoney2, hasStructuredAddress, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, leadInput, MY_STATES, MY_TZ,
+  PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput, type LeadInput, type LeadStatus,
+} from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
@@ -151,6 +154,108 @@ defineApprovalAction({
       leadId, done: `Lead ${lead.code} added for ${lead.name}.`, link: `/leads/${leadId}`,
       next: { label: "Make it a project", prompt: `Convert lead ${lead.code} (${lead.name}) into a project` },
     };
+  },
+});
+
+// ---- Updating a lead ----
+
+/** Statuses a user may set. Converted is reached only by converting. */
+const SETTABLE_STATUSES = LEAD_STATUSES.filter((s) => s !== "CONVERTED") as [LeadStatus, ...LeadStatus[]];
+
+// Each field is null when the user didn't mention it: nothing they didn't ask for changes.
+const updateLeadInput = z.strictObject({
+  leadId: id,
+  name: text(200),
+  phone: text(40),
+  email: z.email().nullable(),
+  source: z.enum(LEAD_SOURCES as [string, ...string[]]).nullable(),
+  campaign: text(120),
+  propertyType: text(120),
+  builtUpArea: text(60),
+  budgetMinSen: z.int().positive().nullable(),
+  budgetMaxSen: z.int().positive().nullable(),
+  assignedTo: text(120),
+  targetStart: text(60),
+  surveyOn: day,
+  status: z.enum(SETTABLE_STATUSES).nullable(),
+  address: leadAddress.nullable(),
+});
+type UpdateLeadInput = z.infer<typeof updateLeadInput>;
+type StoredLead = NonNullable<Awaited<ReturnType<typeof loadLead>>>;
+
+async function loadLead(leadId: string) {
+  const lead = await LeadModel.findById(leadId).lean();
+  if (!lead) throw notFound("Lead");
+  return lead;
+}
+
+/** The stored lead as the lead form would send it, with the user's changes on top. */
+function mergedLead(lead: StoredLead, i: UpdateLeadInput) {
+  const keep = <T>(change: T | null, stored: T | null | undefined) => (change ?? stored ?? null);
+  // Booking a survey moves an early lead on, as agreed with the owner; a status the user names wins.
+  const status = i.status ?? (i.surveyOn && (lead.status === "NEW" || lead.status === "CONTACTED") ? "SITE_SURVEY" : lead.status);
+  const r = leadInput.safeParse({
+    name: keep(i.name, lead.name), phone: keep(i.phone, lead.phone), email: keep(i.email, lead.email), source: keep(i.source, lead.source),
+    campaign: keep(i.campaign, lead.campaign), propertyType: keep(i.propertyType, lead.propertyType), builtUpArea: keep(i.builtUpArea, lead.builtUpArea),
+    budgetMin: keep(i.budgetMinSen, lead.budgetMin), budgetMax: keep(i.budgetMaxSen, lead.budgetMax),
+    ...Object.fromEntries(ADDRESS.map((k) => [k, i.address ? i.address[k] : (lead[k] ?? null)])),
+    targetStart: keep(i.targetStart, lead.targetStart), assignedTo: keep(i.assignedTo, lead.assignedTo),
+    surveyAt: i.surveyOn ?? lead.surveyAt ?? null, status,
+  });
+  if (!r.success) throw firstIssue(r.error, "Check the lead details");
+  return r.data;
+}
+
+const surveyDay = (d: Date | string | null | undefined) =>
+  d ? new Intl.DateTimeFormat("en-MY", { timeZone: MY_TZ, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(d)).replace(",", "") : "Not set";
+const money = (sen: number | null | undefined) => (sen == null ? "Not set" : formatMoney2(sen));
+const plainText = (v: string | null | undefined) => v || "Not set";
+
+// The lead form's labels, in its order.
+const SHOWN: { label: string; show: (l: LeadInput | StoredLead) => string }[] = [
+  { label: "Name", show: (l) => l.name },
+  { label: "Phone", show: (l) => l.phone },
+  { label: "Email", show: (l) => plainText(l.email) },
+  { label: "Source", show: (l) => plainText(l.source) },
+  { label: "Campaign", show: (l) => plainText(l.campaign) },
+  { label: "Status", show: (l) => (l.status ? LEAD_STATUS_LABEL[l.status] : "New") },
+  { label: "Property type", show: (l) => plainText(l.propertyType) },
+  { label: "Built-up area (sq ft)", show: (l) => plainText(l.builtUpArea) },
+  { label: "Budget minimum", show: (l) => money(l.budgetMin) },
+  { label: "Budget maximum", show: (l) => money(l.budgetMax) },
+  { label: "Site address", show: (l) => composeAddress(l) || "Not set" },
+  { label: "Assigned to", show: (l) => plainText(l.assignedTo) },
+  { label: "Site survey date", show: (l) => surveyDay(l.surveyAt) },
+  { label: "Target start", show: (l) => plainText(l.targetStart) },
+];
+
+defineApprovalAction({
+  name: "update_lead",
+  description:
+    "Propose changes to an existing lead, including booking its site survey (surveyOn, YYYY-MM-DD). Pass only the fields the user is changing; leave every other field null, and it stays as it is. " +
+    "status only if the user names one. Budgets are in sen. address only when the user gives a new site address.",
+  input: updateLeadInput,
+  permission: "lead:write",
+  deferred: false,
+  validate: async (input) => {
+    const lead = await loadLead(input.leadId);
+    const after = mergedLead(lead, input);
+    const changes = SHOWN.map((f) => ({ label: f.label, before: f.show(lead), after: f.show(after) })).filter((c) => c.before !== c.after);
+    if (!changes.length) throw rule(`That's already how ${lead.name}'s lead is. Nothing to change.`);
+    return {
+      title: `Update ${lead.name} (${lead.code})`,
+      lines: [],
+      changes,
+      missing: [],
+      inputs: [],
+      link: `/leads/${input.leadId}?edit=1`,
+    } satisfies Card;
+  },
+  apply: async (input) => {
+    const lead = await loadLead(input.leadId);
+    await leads.update(lead._id, mergedLead(lead, input));
+    await audit("assistant.lead_updated", "lead", lead._id);
+    return { leadId: input.leadId, done: `Updated ${lead.name} (${lead.code}).`, link: `/leads/${input.leadId}` };
   },
 });
 

@@ -255,6 +255,14 @@
       "forbid": ["propose_create_lead", "create_task"]
     },
     {
+      "id": "book-survey",
+      "kind": "should",
+      "role": "sales",
+      "messages": ["book a site survey for Suresh Pillai on Thursday"],
+      "expect": [{ "name": "propose_update_lead", "input": { "phone": null, "budgetMinSen": null } }],
+      "forbid": ["create_task"]
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",

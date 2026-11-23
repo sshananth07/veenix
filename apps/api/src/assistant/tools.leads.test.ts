@@ -196,3 +196,48 @@ describe("add_lead_note", () => {
     expect(await notes(l._id)).toEqual(["Lead created"]);
   });
 });
+
+describe("update_lead", () => {
+  const blank = { name: null, phone: null, email: null, source: null, campaign: null, propertyType: null, builtUpArea: null, budgetMinSen: null, budgetMaxSen: null, assignedTo: null, targetStart: null, surveyOn: null, status: null, address: null };
+  const stored = (over: object = {}) => as(async () => (await LeadModel.create([{
+    code: `L-${String(newId()).slice(-6)}`, name: "Tan Siew Kim", phone: "0128887777", email: "tan@mail.my", source: "Referral", campaign: "Raya", status: "CONTACTED",
+    budgetMin: 5_000_000, budgetMax: 8_000_000, addressLine1: "3 Jalan Kenari", postcode: "47100", city: "Puchong", state: "Selangor", assignedTo: "Hafiz", ...over,
+  }]))[0]);
+  const update = (leadId: unknown, change: object) => run("propose_update_lead", { ...blank, leadId: String(leadId), ...change });
+
+  it("books a survey: shows only what changes, moves a contacted lead to Site survey, and keeps everything else", async () => {
+    const l = await stored();
+    const { r, id, card } = await update(l._id, { surveyOn: "2026-11-26" });
+    expect(r.isError).toBe(false);
+    expect(card.changes).toEqual([
+      { label: "Status", before: "Contacted", after: "Site Survey" },
+      { label: "Site survey date", before: "Not set", after: "Thu 26 Nov 2026" },
+    ]);
+    expect(card.link).toBe(`/leads/${l._id}?edit=1`);
+    await as(() => approve(id));
+    const after = (await as(() => LeadModel.findById(l._id).lean()))!;
+    expect(after).toMatchObject({
+      status: "SITE_SURVEY", phone: "0128887777", email: "tan@mail.my", source: "Referral", campaign: "Raya",
+      budgetMin: 5_000_000, budgetMax: 8_000_000, addressLine1: "3 Jalan Kenari", city: "Puchong", assignedTo: "Hafiz",
+    });
+    expect(after.surveyAt?.toISOString().slice(0, 10)).toBe("2026-11-26");
+  });
+
+  it("leaves a later status alone, and a stated status wins", async () => {
+    const quoted = await stored({ status: "QUOTED" });
+    expect((await update(quoted._id, { surveyOn: "2026-11-26" })).card.changes.map((c) => c.label)).toEqual(["Site survey date"]);
+    const fresh = await stored({ status: "NEW" });
+    expect((await update(fresh._id, { surveyOn: "2026-11-26", status: "LOST" })).card.changes[0]).toEqual({ label: "Status", before: "New", after: "Lost" });
+  });
+
+  it("checks budgets with the lead form's rule, and refuses a change that changes nothing", async () => {
+    const l = await stored();
+    const budget = await update(l._id, { budgetMinSen: 8_000_000, budgetMaxSen: 12_000_000 });
+    expect(budget.card.changes).toEqual([
+      { label: "Budget minimum", before: "RM 50,000.00", after: "RM 80,000.00" },
+      { label: "Budget maximum", before: "RM 80,000.00", after: "RM 120,000.00" },
+    ]);
+    expect((await update(l._id, { budgetMinSen: 15_000_000, budgetMaxSen: 10_000_000 })).r).toMatchObject({ isError: true, content: "Max budget must be greater than min budget" });
+    expect((await update(l._id, { phone: "0128887777" })).r).toMatchObject({ isError: true, content: expect.stringContaining("Nothing to change") });
+  });
+});
