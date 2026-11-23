@@ -10,10 +10,12 @@ type JobOpts<P> = {
   lockMs?: number;
   retryDelayMs?: (attempts: number) => number;
   maxAttempts?: number;
-  /** Runs once, after the last attempt fails. */
-  onGiveUp?: (payload: P, error: string) => Promise<void>;
+  /** An error no retry can fix (a refused request, an account with no credit): the job gives up at once. */
+  final?: (error: unknown) => boolean;
+  /** Runs once, after the last attempt fails. `cause` is the error thrown. */
+  onGiveUp?: (payload: P, error: string, cause: unknown) => Promise<void>;
 };
-type Registered = Required<Omit<JobOpts<never>, "onGiveUp">> & { handler: (payload: never) => Promise<void>; onGiveUp?: (payload: never, error: string) => Promise<void> };
+type Registered = Required<Omit<JobOpts<never>, "onGiveUp" | "final">> & Pick<JobOpts<never>, "onGiveUp" | "final"> & { handler: (payload: never) => Promise<void> };
 
 const log = new Logger("Jobs");
 const handlers = new Map<JobType, Registered>();
@@ -24,6 +26,7 @@ export function registerJob<P>(type: JobType, handler: (payload: P) => Promise<v
     lockMs: opts.lockMs ?? 120_000,
     retryDelayMs: opts.retryDelayMs ?? ((attempts) => 2 ** attempts * 60_000),
     maxAttempts: opts.maxAttempts ?? 8,
+    final: opts.final,
     onGiveUp: opts.onGiveUp as Registered["onGiveUp"],
   });
 }
@@ -108,12 +111,12 @@ async function runBatch(max: number): Promise<number> {
       await JobModel.updateOne({ _id: job._id }, { $set: { status: "done", doneAt: new Date(), lastError: null } });
     } catch (e) {
       const message = (e instanceof Error ? e.message : String(e)).slice(0, 2000);
-      const giveUp = job.attempts >= (reg?.maxAttempts ?? 8);
+      const giveUp = job.attempts >= (reg?.maxAttempts ?? 8) || !!reg?.final?.(e);
       const delay = reg ? reg.retryDelayMs(job.attempts) : 2 ** job.attempts * 60_000;
       await JobModel.updateOne({ _id: job._id }, { $set: { status: giveUp ? "failed" : "pending", runAt: new Date(Date.now() + delay), lastError: message } });
       log.warn(`${job.type} ${job._id} attempt ${job.attempts} failed: ${message}`);
       if (giveUp && reg?.onGiveUp) {
-        await runWithCtx(systemCtx(job.orgId), () => reg.onGiveUp!(job.payload as never, message)).catch((err) => log.error(err instanceof Error ? err.stack : String(err)));
+        await runWithCtx(systemCtx(job.orgId), () => reg.onGiveUp!(job.payload as never, message, e)).catch((err) => log.error(err instanceof Error ? err.stack : String(err)));
       }
     }
   }

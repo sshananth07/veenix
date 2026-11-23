@@ -291,6 +291,16 @@ describe("concept.generate job", () => {
     expect(await asOwner(() => DesignConceptModel.findById(id).lean())).toMatchObject({ status: "failed" });
   });
 
+  it("an account OpenAI won't serve fails the concept at once, without retrying it", async () => {
+    vi.mocked(restyle).mockRejectedValue(Object.assign(new Error("429 You have no credits remaining."), { status: 429, type: "insufficient_quota", code: "credit_balance_exhausted" }));
+    await start();
+    const id = (await latest())!._id;
+    await runJobs();
+    await runJobs();
+    expect(restyle).toHaveBeenCalledTimes(1);
+    expect(await asOwner(() => DesignConceptModel.findById(id).lean())).toMatchObject({ status: "failed", error: "The room concept didn't work. Please try again." });
+  });
+
   it("after the last attempt it's failed, the conversation is told, and the quota returns", async () => {
     vi.mocked(restyle).mockRejectedValue(new Error("timeout"));
     await start();

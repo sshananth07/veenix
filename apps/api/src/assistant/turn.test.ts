@@ -4,9 +4,11 @@ import { Types } from "mongoose";
 import "./tools.project";
 import { createMessage } from "./llm";
 import { runTurn, startTurn } from "./turn";
-import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
+import { AiUsageModel, AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { executeTool } from "./tools";
-import { DAILY_SPEND_CAP_MICROS, MAX_LOOP_TURNS } from "./limits";
+import { costMicros, DAILY_SPEND_CAP_MICROS, MAX_LOOP_TURNS } from "./limits";
+import { env } from "../config/env";
+import { MembershipModel } from "../orgs/membership.model";
 import { runDue } from "../jobs/jobs";
 import { JobModel } from "../jobs/job.model";
 import { redis } from "../common/redis";
@@ -138,5 +140,28 @@ describe("assistant turn", () => {
     await as(() => runTurn(t.conv, t.msg));
     expect(await as(() => SiteUpdateModel.countDocuments({ text: "once" }))).toBe(1);
     expect(llm).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a usage row for each model response, priced and with the model's name", async () => {
+    const o = newId();
+    const t = await newTurn(o);
+    llm.mockResolvedValueOnce(resp([say("hi")]));
+    await as(() => runTurn(t.conv, t.msg), o);
+    const rows = await as(() => AiUsageModel.find().lean(), o);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ model: env.OPENAI_MODEL, micros: costMicros(usage as never), usage });
+  });
+
+  it("an in-app chat whose AI account is out of credit fails at once with a plain reply", async () => {
+    const o = newId(), member = newId();
+    await MembershipModel.create([{ orgId: o, userId: member, role: "owner" }]);
+    const conv = await asOrg(o, async () => (await AssistantConversationModel.create([{ userId: member, channel: "app" }]))[0]._id, { userId: member });
+    llm.mockRejectedValueOnce(Object.assign(new Error("429 You have no credits remaining."), { status: 429, type: "insufficient_quota", code: "credit_balance_exhausted" }));
+    await asOrg(o, () => startTurn({ conversationId: conv, text: "what reports can you make?", attachments: [] }), { userId: member });
+    await runDue();
+    expect(llm).toHaveBeenCalledOnce();
+    expect(await JobModel.findOne({ lane: `conv:${conv}` }).lean()).toMatchObject({ status: "failed", attempts: 1 });
+    const reply = await asOrg(o, () => AssistantMessageModel.findOne({ conversationId: conv, role: "assistant" }).lean());
+    expect(reply?.text).toBe("VeenBot is unavailable right now. Please try again later.");
   });
 });

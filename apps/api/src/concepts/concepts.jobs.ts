@@ -12,6 +12,7 @@ import { AssistantConversationModel } from "../assistant/models";
 import { inWindow, sendCtaUrl, sendTemplate, sendText } from "../whatsapp/client";
 import { WhatsAppLinkModel } from "../whatsapp/link.model";
 import { addConversationNote } from "../assistant/turn";
+import { accountRefused } from "../assistant/limits";
 import { describeContents, describeRoom, dollhouse, restyle } from "./ai";
 import { DesignConceptModel, type DesignConcept } from "./concept.model";
 import { readyWithRender } from "./concepts.service";
@@ -21,8 +22,8 @@ const FAILED = "The room concept didn't work. Please try again.";
 
 type GenerateJob = { conceptId: string; userId: string };
 
-/** OpenAI refused the request itself (bad parameters, safety): a retry sends the same request, so give up at once. */
-const rejected = (e: unknown) => (e as { status?: number } | null)?.status === 400;
+/** OpenAI refused the request itself (bad parameters, safety) or won't serve the account: a retry can't help, so give up at once. */
+const final = (e: unknown) => (e as { status?: number } | null)?.status === 400 || accountRefused(e);
 
 async function failConcept(p: GenerateJob) {
   const c = await DesignConceptModel.findOneAndUpdate({ _id: p.conceptId, status: "generating" }, { $set: { status: "failed", error: FAILED } }, { new: true }).lean();
@@ -33,17 +34,11 @@ async function failRender(p: GenerateJob) {
   if (c) changed({ kind: "assistant", userId: String(c.createdBy) });
 }
 
-/** Runs a concept step as the member who asked; a request OpenAI rejects fails it now instead of being retried. */
-function asMember(what: string, step: (id: Types.ObjectId) => Promise<void>, fail: (p: GenerateJob) => Promise<void>) {
+/** Runs a concept step as the member who asked. */
+function asMember(what: string, step: (id: Types.ObjectId) => Promise<void>) {
   return async (p: GenerateJob) => {
-    try {
-      const r = await runAsMember(ctx().orgId, new Types.ObjectId(p.userId), () => step(new Types.ObjectId(p.conceptId)));
-      if (r === "not_a_member") log.warn(`Dropped ${what} ${p.conceptId}: ${p.userId} is no longer a member`);
-    } catch (e) {
-      if (!rejected(e)) throw e;
-      log.warn(`${what} ${p.conceptId} rejected by OpenAI, not retried: ${e instanceof Error ? e.message : e}`);
-      await fail(p);
-    }
+    const r = await runAsMember(ctx().orgId, new Types.ObjectId(p.userId), () => step(new Types.ObjectId(p.conceptId)));
+    if (r === "not_a_member") log.warn(`Dropped ${what} ${p.conceptId}: ${p.userId} is no longer a member`);
   };
 }
 
@@ -51,9 +46,10 @@ const retries = {
   lockMs: 300_000, // a high-quality image with several inputs can take minutes
   retryDelayMs: (attempts: number) => [30_000, 120_000][attempts - 1] ?? 120_000,
   maxAttempts: 3,
+  final,
 };
-registerJob<GenerateJob>("concept.generate", asMember("concept", (id) => generateConcept(id), failConcept), { ...retries, onGiveUp: failConcept });
-registerJob<GenerateJob>("concept.render", asMember("render", (id) => renderConcept(id), failRender), { ...retries, onGiveUp: failRender });
+registerJob<GenerateJob>("concept.generate", asMember("concept", (id) => generateConcept(id)), { ...retries, onGiveUp: failConcept });
+registerJob<GenerateJob>("concept.render", asMember("render", (id) => renderConcept(id)), { ...retries, onGiveUp: failRender });
 
 const photosOf = (c: Pick<DesignConcept, "sourceKey" | "extraKeys">) =>
   Promise.all([c.sourceKey, ...(c.extraKeys ?? [])].map(async (k) => ({ photo: await getObject(k), ext: extname(k).toLowerCase() })));

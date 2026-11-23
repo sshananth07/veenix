@@ -1,4 +1,6 @@
 import OpenAI, { toFile } from "openai";
+import { addSpend, sttCostMicros } from "../assistant/limits";
+import { ctx } from "../common/context";
 import { env } from "../config/env";
 
 // ponytail: OpenAI's transcription, chosen without Task 12.1's speech spike (same vendor as the assistant, no new dependency).
@@ -15,5 +17,6 @@ export async function transcribe(audio: Buffer, mimeType: string): Promise<{ tex
   client ??= new OpenAI({ apiKey, timeout: 60_000, maxRetries: 1 });
   const ext = mimeType.split(";")[0].split("/")[1] ?? "ogg";
   const r = await client.audio.transcriptions.create({ file: await toFile(audio, `voice.${ext}`, { type: mimeType }), model: STT_MODEL, prompt: PROMPT });
+  if (r.usage) await addSpend(String(ctx().orgId), sttCostMicros(r.usage), STT_MODEL, r.usage);
   return { text: r.text.trim() };
 }

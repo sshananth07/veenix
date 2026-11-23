@@ -4,6 +4,7 @@ import { runAsMember } from "../auth/member-ctx";
 import { AppError } from "../common/errors";
 import { tx } from "../common/tx";
 import { registerJob } from "../jobs/jobs";
+import { accountRefused, UNAVAILABLE } from "../assistant/limits";
 import { MembershipModel } from "../orgs/membership.model";
 import { OrgModel } from "../orgs/org.model";
 import { getObject, newKey, putObject, removeObject } from "../storage/storage";
@@ -175,9 +176,10 @@ registerJob<{ messageId: string }>(
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,
     maxAttempts: 4,
-    onGiveUp: async ({ messageId }) => {
+    final: accountRefused, // the voice-note transcription is an OpenAI call
+    onGiveUp: async ({ messageId }, _error, cause) => {
       const e = await WhatsAppEventModel.findOne({ messageId }).lean();
-      if (e) await sendText(e.phone, "Sorry, that didn't go through. Please try again.").catch(() => undefined);
+      if (e) await sendText(e.phone, accountRefused(cause) ? UNAVAILABLE : "Sorry, that didn't go through. Please try again.").catch(() => undefined);
     },
   },
 );

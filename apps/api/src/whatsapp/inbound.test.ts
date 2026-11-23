@@ -278,4 +278,24 @@ describe("WhatsApp inbound", () => {
     expect(llm).toHaveBeenCalledOnce();
     expect(await asOwner(() => AssistantMessageModel.countDocuments({ role: "user", text: "retry me" }))).toBe(1);
   });
+
+  // OpenAI's error when the account has no credit left (2026-11-23).
+  const noCredit = () => Object.assign(new Error("429 You have no credits remaining."), { status: 429, type: "insufficient_quota", code: "credit_balance_exhausted" });
+  const UNAVAILABLE = "VeenBot is unavailable right now. Please try again later.";
+
+  it("an account OpenAI won't serve gets one try and a plain reply, not minutes of retries", async () => {
+    llm.mockRejectedValueOnce(noCredit());
+    await deliver(text(CAROL, "how is taman desa"));
+    expect(llm).toHaveBeenCalledOnce();
+    expect(sentTo(CAROL).at(-1)).toBe(UNAVAILABLE);
+    expect(await JobModel.findOne({ type: "assistant.turn", lane: `wa:${CAROL}` }).sort({ _id: -1 }).lean()).toMatchObject({ status: "failed", attempts: 1 });
+  });
+
+  it("a voice note that can't be transcribed for the same reason gets the same reply at once", async () => {
+    vi.mocked(transcribe).mockRejectedValueOnce(noCredit());
+    await deliver(voice(CAROL));
+    expect(transcribe).toHaveBeenCalledOnce();
+    expect(llm).not.toHaveBeenCalled();
+    expect(sentTo(CAROL).at(-1)).toBe(UNAVAILABLE);
+  });
 });

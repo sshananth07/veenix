@@ -3,6 +3,7 @@ import { redis } from "../common/redis";
 import { asOrg, newId } from "../../test/ctx";
 import { imageCostMicros, spendKey } from "../assistant/limits";
 import { createMessage } from "../assistant/llm";
+import { AiUsageModel } from "../assistant/models";
 
 const edit = vi.fn();
 const usage = { input_tokens: 1300, input_tokens_details: { text_tokens: 100, image_tokens: 1200 }, output_tokens: 4000, total_tokens: 5300 };
@@ -26,6 +27,7 @@ describe("image costs", () => {
     const org = newId();
     await asOrg(org, () => restyle(Buffer.from([0xff, 0xd8]), ".jpg", "Japandi"));
     expect(Number(await redis.get(spendKey(String(org))))).toBe(imageCostMicros(usage));
+    expect(await asOrg(org, () => AiUsageModel.find().lean())).toMatchObject([{ model: "gpt-image-2", micros: imageCostMicros(usage), usage }]);
   });
 });
 
@@ -44,6 +46,7 @@ describe("presentation render", () => {
     await asOrg(newId(), () => dollhouse(Buffer.from([0xff, 0xd8]), [{ photo: Buffer.from([0xff, 0xd8]), ext: ".jpg" }], "Japandi"));
     const args = edit.mock.calls[0][0];
     expect(args.model).toBe("gpt-image-2.6-sunburst");
+    expect(args.quality).toBe("medium"); // it starts on its own after every concept, so it's kept off the dearest tier
     expect(args.background).not.toBe("transparent");
     expect(args.image).toHaveLength(2);
   });

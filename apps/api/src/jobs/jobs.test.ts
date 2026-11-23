@@ -31,10 +31,17 @@ describe("jobs", () => {
 describe("job lanes", () => {
   const order: string[] = [];
   const gaveUp: string[] = [];
+  const causes: unknown[] = [];
+  const unfixable = new Error("no credit");
   registerJob<{ n: string }>("assistant.turn", async ({ n }) => {
+    if (n.startsWith("final")) throw unfixable;
     if (n.startsWith("fail")) throw new Error("boom");
     order.push(n);
-  }, { retryDelayMs: () => 5_000, maxAttempts: 2, onGiveUp: async ({ n }, error) => { gaveUp.push(`${n}:${error}`); } });
+  }, {
+    retryDelayMs: () => 5_000, maxAttempts: 2,
+    final: (e) => e === unfixable,
+    onGiveUp: async ({ n }, error, cause) => { gaveUp.push(`${n}:${error}`); causes.push(cause); },
+  });
 
   it("runs jobs in one lane in order, oldest first", async () => {
     await asOrg(org, () => tx(async () => { await enqueue("assistant.turn", { n: "a" }, new Date(), "c1"); await enqueue("assistant.turn", { n: "b" }, new Date(Date.now() - 1000), "c1"); }));
@@ -67,5 +74,15 @@ describe("job lanes", () => {
     await runDue();
     expect((await JobModel.findById(first._id).lean())!.status).toBe("failed");
     expect(gaveUp).toEqual(["fail2:boom"]);
+  });
+
+  it("an error the type marks final gives up at the first attempt, handing onGiveUp the error itself", async () => {
+    await asOrg(org, () => tx(async () => { await enqueue("assistant.turn", { n: "final1" }, new Date(), "c5"); await enqueue("assistant.turn", { n: "next" }, new Date(), "c5"); }));
+    await runDue();
+    expect(await JobModel.findOne({ "payload.n": "final1" }).lean()).toMatchObject({ status: "failed", attempts: 1, lastError: "no credit" });
+    expect(gaveUp).toContain("final1:no credit");
+    expect(causes.at(-1)).toBe(unfixable);
+    // A given-up job no longer holds back its lane.
+    expect(order).toContain("next");
   });
 });

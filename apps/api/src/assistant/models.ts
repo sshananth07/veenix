@@ -87,3 +87,17 @@ const pendingActionSchema = new Schema(
 pendingActionSchema.index({ orgId: 1, conversationId: 1 });
 pendingActionSchema.plugin(tenantPlugin);
 export const PendingActionModel = model("PendingAction", pendingActionSchema);
+
+/** One paid AI call: what it cost by our price table and the vendor's own token counts, so spend can be read back later. */
+const aiUsageSchema = new Schema(
+  {
+    orgId: orgIdField,
+    model: { type: String, required: true },
+    micros: { type: Number, required: true }, // US$ millionths, as the daily cap counts them
+    usage: { type: Mixed, required: true }, // the vendor's usage object, as returned
+  },
+  { collection: "ai_usage", timestamps: { createdAt: true, updatedAt: false } },
+);
+aiUsageSchema.index({ orgId: 1, createdAt: -1 });
+aiUsageSchema.plugin(tenantPlugin);
+export const AiUsageModel = model("AiUsage", aiUsageSchema);

@@ -53,7 +53,7 @@ export async function restyle(photo: Buffer, ext: string, brief: string): Promis
     size: "auto",
     output_format: "jpeg",
   });
-  if (r.usage) await addSpend(String(ctx().orgId), imageCostMicros(r.usage));
+  if (r.usage) await addSpend(String(ctx().orgId), imageCostMicros(r.usage), IMAGE_MODEL, r.usage);
   const b64 = r.data?.[0]?.b64_json;
   if (!b64) throw new Error("The image edit returned no image");
   return Buffer.from(b64, "base64");
@@ -76,12 +76,12 @@ export async function dollhouse(restyled: Buffer, originals: { photo: Buffer; ex
       "View it from above and behind where the first photo was taken, so the wall that photo faces is the far wall. " +
       "The first image is the redesigned room: keep its finishes, colours, furniture and lighting. The other images show the same room before; use them for walls the first image doesn't show. " +
       "Keep every wall, door, window and piece of furniture where the photos show them. Thick walls with clean dark cut tops, realistic textures, soft daylight, architectural visualisation quality, on a plain pure white (#FFFFFF) background with only a soft shadow under the room. Do not change the layout.",
-    quality: "high",
+    quality: "medium", // it starts on its own after every concept; "high" costs several times as much (owner's call, 2026-11-23)
     size: "auto",
     background: "opaque", // gpt-image-2 refused "transparent" (400) on 2026-11-06
     output_format: "webp",
   });
-  if (r.usage) await addSpend(String(ctx().orgId), imageCostMicros(r.usage));
+  if (r.usage) await addSpend(String(ctx().orgId), imageCostMicros(r.usage), RENDER_MODEL, r.usage);
   const b64 = r.data?.[0]?.b64_json;
   if (!b64) throw new Error("The image edit returned no image");
   return Buffer.from(b64, "base64");
@@ -101,7 +101,7 @@ async function structured(instructions: string, text: string, photos: { photo: B
     store: false,
     max_output_tokens: 8_000, // a full v2 room (40 items, 12 built-ins, each described) plus reasoning
   });
-  if (response.usage) await addSpend(String(ctx().orgId), costMicros(response.usage));
+  if (response.usage) await addSpend(String(ctx().orgId), costMicros(response.usage), env.OPENAI_MODEL, response.usage);
   return JSON.parse(response.output_text);
 }
 

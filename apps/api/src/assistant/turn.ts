@@ -13,7 +13,7 @@ import { ProjectModel } from "../projects/project.model";
 import { getObject } from "../storage/storage";
 import { UserModel } from "../users/user.model";
 import { createMessage } from "./llm";
-import { addSpend, costMicros, HISTORY_EXCHANGES, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, overSpendCap } from "./limits";
+import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, overSpendCap } from "./limits";
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
 import { executeTool, getTool, toolsFor, type ToolContext } from "./tools";
@@ -69,9 +69,10 @@ registerJob<TurnJob>(
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,
     maxAttempts: 4,
-    onGiveUp: async (p) => {
+    final: accountRefused,
+    onGiveUp: async (p, _error, cause) => {
       const conversation = await AssistantConversationModel.findById(p.conversationId).lean();
-      if (conversation) await finish(conversation, new Types.ObjectId(p.messageId), "Sorry, that didn't go through. Please try again.");
+      if (conversation) await finish(conversation, new Types.ObjectId(p.messageId), accountRefused(cause) ? UNAVAILABLE : "Sorry, that didn't go through. Please try again.");
     },
   },
 );
@@ -200,7 +201,7 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
       max_output_tokens: MAX_OUTPUT_TOKENS,
       prompt_cache_key: `assistant:${role}`,
     });
-    if (response.usage) await addSpend(String(c.orgId), costMicros(response.usage));
+    if (response.usage) await addSpend(String(c.orgId), costMicros(response.usage), env.OPENAI_MODEL, response.usage);
     const refusal = response.output.some((o) => o.type === "message" && o.content.some((p) => p.type === "refusal"));
     const stop = refusal ? "refusal" : response.status === "completed" ? "completed" : `incomplete:${response.incomplete_details?.reason ?? response.status}`;
     // Saved before any tool runs, so a retry resumes here instead of asking again.
