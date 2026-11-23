@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { composeAddress, CONVERT_STAGES, convertLeadInput, formatMoney2, hasStructuredAddress, leadInput, MY_STATES, PROJECT_STAGE_LABEL, type AssistantCardInput } from "@veenix/shared";
+import { composeAddress, CONVERT_STAGES, convertLeadInput, hasStructuredAddress, LEAD_SOURCES, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { LeadModel } from "../leads/lead.model";
@@ -16,53 +16,78 @@ const firstIssue = (e: z.ZodError, fallback: string) => rule(e.issues[0]?.messag
 
 // ---- Creating a lead ----
 
-const createLeadInput = z.strictObject({
-  name: z.string().trim().min(1).max(200),
-  phone: z.string().trim().min(1).max(40),
-  email: z.string().trim().max(200).nullable(),
-  source: text(60),
-  propertyType: text(120),
-  budgetMinSen: z.int().positive().nullable(),
-  budgetMaxSen: z.int().positive().nullable(),
+const leadAddress = z.strictObject({
   addressLine1: text(160),
+  addressLine2: text(160),
+  addressLine3: text(160),
   postcode: z.string().regex(/^\d{5}$/, "Postcode must be 5 digits").nullable(),
   city: text(80),
   state: z.enum(MY_STATES).nullable(),
 });
+
+const createLeadInput = z.strictObject({
+  // null until the user gives them: the card asks.
+  name: text(200),
+  phone: text(40),
+  email: z.string().trim().max(200).nullable(),
+  /** One of the app's sources only. Anything else the user names (an event, a roadshow) goes in campaign. */
+  source: z.enum(LEAD_SOURCES as [string, ...string[]]).nullable(),
+  campaign: text(120),
+  propertyType: text(120),
+  budgetMinSen: z.int().positive().nullable(),
+  budgetMaxSen: z.int().positive().nullable(),
+  address: leadAddress.nullable(),
+});
 type CreateLeadInput = z.infer<typeof createLeadInput>;
 
-/** The tool's fields as the lead form's input, so the form's own rules apply. */
+/** The tool's fields as the lead form's input, so the form's own rules apply. Source defaults as in the app's form. */
 function asLead(i: CreateLeadInput) {
   const r = leadInput.safeParse({
-    name: i.name, phone: i.phone, email: i.email, source: i.source ?? "Other", propertyType: i.propertyType,
-    budgetMin: i.budgetMinSen, budgetMax: i.budgetMaxSen, addressLine1: i.addressLine1, postcode: i.postcode, city: i.city, state: i.state,
+    name: i.name, phone: i.phone, email: i.email, source: i.source ?? "Facebook Ads", campaign: i.campaign, propertyType: i.propertyType,
+    budgetMin: i.budgetMinSen, budgetMax: i.budgetMaxSen, ...(i.address ?? {}),
   });
   if (!r.success) throw firstIssue(r.error, "Check the lead details");
   return r.data;
 }
 
+const ringgit = (sen: number | null) => (sen == null ? null : (sen / 100).toFixed(2));
+
 defineApprovalAction({
   name: "create_lead",
   description:
-    "Propose a new lead (a prospective client). Use this when the user wants a new project for a client who has no lead yet: search first, since projects are made by converting a lead. name and phone are required; ask for them. Everything else only if the user stated it, otherwise null. Budgets are in sen.",
+    "Propose a new lead (a prospective client). Use this when the user wants a new project for a client who has no lead yet: search first, since projects are made by converting a lead. " +
+    "Propose with whatever the user said, without asking first: the card asks for name, phone and source if they're missing. " +
+    "source must be one of the listed values; if the user names another source (an event, a roadshow), put it in campaign and leave source null. Everything else only if stated, otherwise null. Budgets are in sen.",
   input: createLeadInput,
   permission: "lead:write",
   deferred: false,
   validate: async (input) => {
-    const lead = asLead(input);
-    const dup = await LeadModel.findOne({ phone: lead.phone }).select("name code").lean();
-    if (dup) throw rule(`${dup.name} (${dup.code}) already has this phone number. Use that lead instead.`);
-    const budget = lead.budgetMin != null || lead.budgetMax != null ? [lead.budgetMin, lead.budgetMax].map((v) => (v == null ? "?" : formatMoney2(v))).join(" – ") : null;
-    const lines = [
-      { label: "Name", value: lead.name },
-      { label: "Phone", value: lead.phone },
-      { label: "Email", value: lead.email },
-      { label: "Source", value: lead.source },
-      { label: "Property", value: lead.propertyType },
-      { label: "Budget", value: budget },
-      { label: "Site address", value: composeAddress(lead) || "Not set (needed before it becomes a project)" },
-    ].filter((l): l is { label: string; value: string } => !!l.value);
-    return { title: `Add lead ${lead.name}`, lines, changes: [], missing: [], link: "/leads" } satisfies Card;
+    asLead({ ...input, name: input.name ?? "-", phone: input.phone ?? "-" }); // checks the other fields now; name and phone once filled in
+    if (input.phone) {
+      const dup = await LeadModel.findOne({ phone: input.phone.trim() }).select("name code").lean();
+      if (dup) throw rule(`${dup.name} (${dup.code}) already has this phone number. Use that lead instead.`);
+    }
+    const said = (v: unknown) => (v == null ? {} : { from: "your message" });
+    // The same fields, labels, hints and lists as the app's lead form.
+    const inputs: AssistantCardInput[] = [
+      { key: "name", label: "Name", kind: "text", value: input.name, hint: "e.g. Nur Aisyah Rahman", ...said(input.name) },
+      { key: "phone", label: "Phone", kind: "text", value: input.phone, hint: "e.g. +60 12-345 6789", ...said(input.phone) },
+      { key: "source", label: "Source", kind: "choice", options: LEAD_SOURCES, value: input.source ?? "Facebook Ads", ...said(input.source) },
+      { key: "campaign", label: "Campaign", kind: "text", value: input.campaign, optional: true, ...said(input.campaign) },
+      { key: "email", label: "Email", kind: "text", value: input.email, optional: true, ...said(input.email) },
+      { key: "propertyType", label: "Property type", kind: "choice", options: PROPERTY_TYPES, value: input.propertyType, optional: true, ...said(input.propertyType) },
+      { key: "budgetMinSen", label: "Budget from", kind: "money", value: ringgit(input.budgetMinSen), optional: true, ...said(input.budgetMinSen) },
+      { key: "budgetMaxSen", label: "Budget to", kind: "money", value: ringgit(input.budgetMaxSen), optional: true, ...said(input.budgetMaxSen) },
+      { key: "address", label: "Site address", kind: "address", prefill: input.address ?? {}, optional: true, ...said(input.address) },
+    ];
+    return {
+      title: `Add lead ${input.name ?? ""}`.trim(),
+      lines: [],
+      changes: [],
+      missing: [...(input.name ? [] : ["Name"]), ...(input.phone ? [] : ["Phone"])],
+      inputs,
+      link: "/leads",
+    } satisfies Card;
   },
   apply: async (input) => {
     const { id: leadId } = await leads.create(asLead(input));

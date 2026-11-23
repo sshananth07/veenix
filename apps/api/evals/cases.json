@@ -223,6 +223,13 @@
       "messages": ["convert naveen's lead into a project"],
       "expect": [{ "name": "propose_convert_lead", "input": { "projectName": null } }],
       "replyNot": "what (should|would) (the project|it) be called"
+    },
+    {
+      "id": "lead-source-outside-the-list",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["new lead, Mr Lee, 012 999 0000, from the Raya roadshow"],
+      "expect": [{ "name": "propose_create_lead", "input": { "name": "Mr Lee", "source": null } }]
     }
   ]
 }

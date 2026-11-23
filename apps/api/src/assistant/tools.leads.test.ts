@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertLeadInput, type AssistantCardInput } from "@veenix/shared";
+import { composeAddress, convertLeadInput, type AssistantCardInput } from "@veenix/shared";
 import { Types } from "mongoose";
 import "./tools.leads";
 import { approve, type Card } from "./pending";
@@ -18,8 +18,8 @@ async function run(name: string, input: object) {
   return { r, id: action?._id as Types.ObjectId, card: action?.card as Card };
 }
 const lead = (over: object = {}) => ({
-  name: "Puan Aisyah", phone: "012-345 6789", email: null, source: null, propertyType: "Terrace", budgetMinSen: null, budgetMaxSen: null,
-  addressLine1: "12 Jalan Mawar", postcode: "47300", city: "Petaling Jaya", state: "Selangor", ...over,
+  name: "Puan Aisyah", phone: "012-345 6789", email: null, source: null, campaign: null, propertyType: "Terrace", budgetMinSen: null, budgetMaxSen: null,
+  address: { addressLine1: "12 Jalan Mawar", addressLine2: null, addressLine3: null, postcode: "47300", city: "Petaling Jaya", state: "Selangor" }, ...over,
 });
 const convert = (leadId: string, address: object | null = null, projectName: string | null = "Aisyah Residence") =>
   run("propose_convert_lead", { leadId, projectName, nextStage: null, projectOwner: null, targetStart: null, targetHandover: null, address });
@@ -33,7 +33,7 @@ const site = { addressLine1: "8 Jalan Melawati", addressLine2: null, addressLine
 describe("lead and project approvals", () => {
   it("adds a lead, then turns it into a project, and says what was made", async () => {
     const proposed = await run("propose_create_lead", lead());
-    expect(proposed.card.lines).toContainEqual({ label: "Site address", value: expect.stringContaining("47300 Petaling Jaya") });
+    expect(composeAddress(inputs(proposed.card).address.prefill!)).toContain("47300 Petaling Jaya");
     expect(await as(() => LeadModel.countDocuments())).toBe(0); // nothing until approved
     const added = await as(() => approve(proposed.id));
     expect(added.result.done).toMatch(/^Lead L-\S+ added for Puan Aisyah\.$/);
@@ -53,7 +53,7 @@ describe("lead and project approvals", () => {
   });
 
   it("a lead without a site address gets it filled in on the card, or from the chat", async () => {
-    const noAddress = { addressLine1: null, postcode: null, city: null, state: null };
+    const noAddress = { address: null };
     const addLead = async (phone: string) => { const { id } = await run("propose_create_lead", lead({ phone, ...noAddress })); return as(() => approve(id)); };
     const first = await addLead("019-000 0000");
     const c = await convert(String(first.result.leadId));
@@ -73,7 +73,7 @@ describe("lead and project approvals", () => {
   });
 
   it("shows the card at once: the name left empty with its hint, two stages, extras folded, a partial address pre-filled", async () => {
-    const leadId = await addLead("019-222 2222", { addressLine1: "3 Jalan Tan", postcode: "47300", city: null, state: null });
+    const leadId = await addLead("019-222 2222", { address: { addressLine1: "3 Jalan Tan", addressLine2: null, addressLine3: null, postcode: "47300", city: null, state: null } });
     const c = await convert(leadId, null, null);
     expect(c.card.missing).toEqual(["Project name", "Site address"]);
     const i = inputs(c.card);
@@ -100,5 +100,23 @@ describe("lead and project approvals", () => {
     expect(r.r.isError).toBe(true);
     expect(convertLeadInput.safeParse({ projectName: "X", nextStage: "HANDOVER" }).success).toBe(false);
     expect(convertLeadInput.safeParse({ projectName: "X", nextStage: "QUOTING" }).success).toBe(true);
+  });
+
+  it("new lead card: name and phone from the message, source from the app's list defaulting to Facebook Ads, the rest folded", async () => {
+    const c = await run("propose_create_lead", lead({ name: "Mr Tan", phone: null, address: null, propertyType: null }));
+    expect(c.card.missing).toEqual(["Phone"]);
+    const i = inputs(c.card);
+    expect(i.name).toMatchObject({ value: "Mr Tan", from: "your message" });
+    expect(i.phone).toMatchObject({ value: null, hint: "e.g. +60 12-345 6789" });
+    expect(i.source).toMatchObject({ kind: "choice", options: ["Facebook Ads", "Google Ads", "Instagram", "Referral", "Walk-in", "Other"], value: "Facebook Ads" });
+    for (const k of ["campaign", "email", "propertyType", "budgetMinSen", "budgetMaxSen", "address"]) expect(i[k]).toMatchObject({ optional: true });
+    await expect(as(() => approve(c.id))).rejects.toThrow("Fill in: Phone");
+  });
+
+  it("a source outside the list goes in the campaign, and the user picks the source", async () => {
+    expect((await run("propose_create_lead", lead({ phone: "012 888 1234", source: "Raya roadshow" }))).r.isError).toBe(true);
+    const c = await run("propose_create_lead", lead({ name: "Mr Lee", phone: "012 999 0000", source: null, campaign: "Raya roadshow" }));
+    const made = await as(() => approve(c.id, { source: "Walk-in" }));
+    expect(await as(() => LeadModel.findById(made.result.leadId).lean())).toMatchObject({ source: "Walk-in", campaign: "Raya roadshow" });
   });
 });

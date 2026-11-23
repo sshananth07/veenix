@@ -26,7 +26,13 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
   const inputs = open ? card.inputs : [];
   // Typed fields (money, date, choice, text), prefilled with what the assistant proposed.
   const [fields, setFields] = useState<Record<string, string>>(() => Object.fromEntries(card.inputs.filter((i) => i.value).map((i) => [i.key, i.value!])));
-  const setField = (key: string, value: string) => setFields({ ...fields, [key]: value });
+  // Optional fields go back only once the user changes them, so a value the assistant proposed is never wiped by an empty field.
+  const [touched, setTouched] = useState<Set<string>>(new Set());
+  const touch = (key: string) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
+  const setField = (key: string, value: string) => {
+    setFields({ ...fields, [key]: value });
+    touch(key);
+  };
   const [terms, setTerms] = useState([{ label: "", pct: "" }]);
   const [address, setAddress] = useState<Address | null>(null);
   const setTerm = (n: number, patch: Partial<{ label: string; pct: string }>) => setTerms(terms.map((t, k) => (k === n ? { ...t, ...patch } : t)));
@@ -43,7 +49,8 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
     return termsTotal === 100 && termRows.every((t) => t.label && t.pct >= 1) ? termRows : null;
   };
   // Web-only and optional fields may stay empty; every other one must be filled.
-  const edits = inputs.every((i) => i.webOnly || i.optional || valueOf(i)) ? Object.fromEntries(inputs.map((i) => [i.key, valueOf(i)])) : null;
+  const sent = inputs.filter((i) => !i.optional || (touched.has(i.key) && valueOf(i) != null));
+  const edits = inputs.every((i) => i.webOnly || i.optional || valueOf(i)) ? Object.fromEntries(sent.map((i) => [i.key, valueOf(i)])) : null;
   const shown = inputs.filter((i) => !i.optional), folded = inputs.filter((i) => i.optional);
   const run = (fn: (id: string) => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
@@ -57,8 +64,8 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
   const field = (i: AssistantCardInput) =>
     i.kind === "address" ? (
       // Uncontrolled fields, read on every change; Enter doesn't submit anything.
-      <form key={i.key} onChange={(e) => setAddress(readAddress(e.currentTarget))} onSubmit={(e) => e.preventDefault()}>
-        <AddressFields required label={i.label} values={i.prefill} />
+      <form key={i.key} onChange={(e) => { setAddress(readAddress(e.currentTarget)); touch(i.key); }} onSubmit={(e) => e.preventDefault()}>
+        <AddressFields required={!i.optional} label={i.label} values={i.prefill} />
         {from(i)}
       </form>
     ) : i.kind === "money" ? (
