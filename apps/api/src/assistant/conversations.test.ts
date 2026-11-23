@@ -160,6 +160,24 @@ describe("conversation set", () => {
     expect(card.missing).toEqual(["Project name", "Site address"]);
   });
 
+  it("WhatsApp: convert naveen's lead → one question for the name and address, then the Approve card (CAP-5)", async () => {
+    await as(() => AssistantConversationModel.deleteMany({ userId: user, channel: "whatsapp" })); // one thread per user
+    const naveen = await as(async () => (await LeadModel.findOne({ code: "L-2026-0196" }).lean())!);
+    const base = { leadId: String(naveen._id), nextStage: null, projectOwner: null, targetStart: null, targetHandover: null };
+    const cards = () => as(() => PendingActionModel.countDocuments({ toolName: "convert_lead", status: "pending" }));
+    const before = await cards();
+    const send = await chat("whatsapp");
+
+    const asked = await send("convert naveen's lead", [call("propose_convert_lead", { ...base, projectName: null, address: null })], [say("What's the project name and the site address?")]);
+    expect(asked.calls[0].result).toContain("ask for all of these in one message: Project name, Site address");
+    expect(await cards()).toBe(before); // nothing sent that can't be approved on WhatsApp
+
+    const address = { addressLine1: "8 Jalan Melawati", addressLine2: null, addressLine3: null, postcode: "53100", city: "Kuala Lumpur", state: "Selangor" };
+    const answered = await send("Naveen Residence, 8 Jalan Melawati, 53100 Kuala Lumpur, Selangor", [call("propose_convert_lead", { ...base, projectName: "Naveen Residence", address })], [say("Ready to approve.")]);
+    expect(answered.calls[0].result).toContain("Not applied");
+    expect(await cards()).toBe(before + 1);
+  });
+
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {
     const calls = await turn("what stage is the aisyah jalan rawang project in?", [call("search_records", { query: "aisyah jalan rawang" })], [say("Completed.")]);
     expect(calls[0].result).toContain("PRJ-2026-0008");

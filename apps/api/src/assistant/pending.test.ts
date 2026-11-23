@@ -31,6 +31,15 @@ defineApprovalAction({
   },
 });
 
+defineApprovalAction({
+  name: "zz_many",
+  description: "test",
+  input: z.strictObject({}),
+  permission: "bom:write",
+  validate: async () => ({ title: "Many", lines: [], changes: [], missing: ["A", "B", "C", "D", "E"], inputs: [], link: "/somewhere" }),
+  apply: async () => ({ ok: true }),
+});
+
 async function proposeAs(input: { label: string; price: number | null }) {
   const r = await asOwner(() => executeTool(tc(), { id: callId(), name: "propose_zz_priced", input }));
   expect(r.content).toContain("Not applied");
@@ -73,6 +82,21 @@ describe("approval and undo", () => {
     const id = await proposeAs({ label: "no price", price: null });
     await expect(asOwner(() => approve(id))).rejects.toThrow("Fill in: Price");
     await expect(asOwner(() => approve(id, { price: 500 }))).resolves.toMatchObject({ status: "applied" });
+  });
+
+  it("on WhatsApp an incomplete card isn't shown: the bot is told to ask for all of it in one message", async () => {
+    const before = await asOwner(() => PendingActionModel.countDocuments());
+    const r = await asOwner(() => executeTool({ ...tc(), channel: "whatsapp" }, { id: callId(), name: "propose_zz_priced", input: { label: "tiles", price: null } }));
+    expect(r).toMatchObject({ isError: false, content: expect.stringContaining("ask for all of these in one message: Price") });
+    expect(await asOwner(() => PendingActionModel.countDocuments())).toBe(before);
+    // Complete, it's shown with Approve and Reject as before.
+    expect((await asOwner(() => executeTool({ ...tc(), channel: "whatsapp" }, { id: callId(), name: "propose_zz_priced", input: { label: "tiles", price: 500 } }))).content).toContain("Not applied");
+  });
+
+  it("on WhatsApp a card needing more than 4 details goes out as is, with the link to the full form", async () => {
+    const r = await asOwner(() => executeTool({ ...tc(), channel: "whatsapp" }, { id: callId(), name: "propose_zz_many", input: {} }));
+    expect(r.content).toContain("Not applied");
+    expect(r.content).toContain("finish it in Veenix");
   });
 
   it("a failed apply leaves the action pending", async () => {

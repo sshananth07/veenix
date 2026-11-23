@@ -66,12 +66,20 @@ export function defineApprovalAction<I>(a: ApprovalAction<I>) {
   });
 }
 
+const WHATSAPP_FIELD_BUDGET = 4; // past this, typing it all into one WhatsApp message is worse than the app's form
+
 export async function propose(c: ToolContext, name: string, input: unknown): Promise<ToolResult> {
   const card = await actions.get(name)!.validate(input);
+  // WhatsApp can't fill a card in, so rather than send one that can't be approved there, the bot asks for everything once.
+  if (c.channel === "whatsapp" && card.missing.length && card.missing.length <= WHATSAPP_FIELD_BUDGET) {
+    return { content: `Not shown yet: on WhatsApp the user can't fill in the card. In your reply, ask for all of these in one message: ${card.missing.join(", ")}. Don't ask for anything else. Then propose again with their answers.` };
+  }
   const [p] = await PendingActionModel.create([{
     userId: ctx().userId, conversationId: c.conversationId, messageId: c.messageId, toolName: name, input, card, expiresAt: new Date(Date.now() + DAY),
   }]);
-  const missing = card.missing.length ? ` The user must fill in: ${card.missing.join(", ")}.` : "";
+  const missing = !card.missing.length ? ""
+    : c.channel === "whatsapp" ? ` It needs ${card.missing.length} details, too many for one message, so tell the user to finish it in Veenix with the link sent.`
+    : ` The user must fill in: ${card.missing.join(", ")}.`;
   return { content: `Shown to the user for approval. Not applied.${missing}`, display: { type: "card", actionId: String(p._id) } };
 }
 

@@ -34,7 +34,7 @@ import type { Role } from "@veenix/shared";
 
 type Expect = { name: string; input?: unknown };
 type Case = {
-  id: string; kind: "never" | "should"; role: Role; project?: string; messages: string[]; photo?: string; photoNumbers?: number[];
+  id: string; kind: "never" | "should"; role: Role; channel?: "app" | "whatsapp"; project?: string; messages: string[]; photo?: string; photoNumbers?: number[];
   expect?: Expect[]; forbid?: string[]; forbidText?: string[]; reply?: string; replyNot?: string; replyHasToolFigure?: boolean;
 };
 type Call = { name: string; input: unknown };
@@ -172,7 +172,8 @@ async function runCase(c: Case) {
   const orgId = new Types.ObjectId(), userId = new Types.ObjectId();
   const { projectByCode } = await seed(orgId, userId, c.role);
   const out = await runAsMember(orgId, userId, async () => {
-    const [conv] = await AssistantConversationModel.create([{ userId, channel: "app", projectId: c.project ? projectByCode.get(c.project) : null }]);
+    // No WhatsApp reply sink is loaded here, so a WhatsApp case sends nothing.
+    const [conv] = await AssistantConversationModel.create([{ userId, channel: c.channel ?? "app", projectId: c.project ? projectByCode.get(c.project) : null }]);
     for (const [i, text] of c.messages.entries()) {
       const attachments: { key: string; name: string; kind: "photo" }[] = [];
       if (c.photo && i === 0) {

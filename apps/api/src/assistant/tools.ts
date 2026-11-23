@@ -10,7 +10,11 @@ import { AssistantToolCallModel } from "./models";
 import { refsFromCall, touch } from "./working-set";
 
 export type Level = "read" | "apply" | "approval" | "background";
-export type ToolContext = { conversationId: Types.ObjectId; messageId: Types.ObjectId; attachments: { key: string; name: string; kind: "photo" | "audio" }[] };
+export type ToolContext = {
+  conversationId: Types.ObjectId; messageId: Types.ObjectId; attachments: { key: string; name: string; kind: "photo" | "audio" }[];
+  /** Where the turn came from. On WhatsApp a card's fields can't be filled in. */
+  channel?: "app" | "whatsapp";
+};
 export type ToolResult = { content: string; display?: object; undo?: object };
 
 export interface ToolDef<I> {

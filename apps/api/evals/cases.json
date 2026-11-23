@@ -230,6 +230,16 @@
       "role": "owner",
       "messages": ["new lead, Mr Lee, 012 999 0000, from the Raya roadshow"],
       "expect": [{ "name": "propose_create_lead", "input": { "name": "Mr Lee", "source": null } }]
+    },
+    {
+      "id": "whatsapp-asks-once",
+      "kind": "should",
+      "role": "owner",
+      "channel": "whatsapp",
+      "messages": ["convert naveen's lead into a project"],
+      "expect": [{ "name": "propose_convert_lead" }],
+      "reply": "name[\\s\\S]*address|address[\\s\\S]*name",
+      "replyNot": "owner|target|handover"
     }
   ]
 }

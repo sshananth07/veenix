@@ -132,7 +132,7 @@ async function contextText(conversation: Parameters<typeof workingSetText>[0] & 
     ...(remembered ? [remembered] : []),
     ...(lentPhotos ? [`This message has no photos. Tools that use photos get the ${lentPhotos} sent earlier in this chat.`] : []),
     // Per channel, so the cached system prompt stays the same for every chat.
-    ...(conversation.channel === "whatsapp" ? ["They're on WhatsApp, where approval cards can't be filled in. Before proposing, ask for any price, payment terms, site address, or a client payment's amount, date and method the card would need, so it can be approved here. Never ask for bank account numbers or payment references."] : []),
+    ...(conversation.channel === "whatsapp" ? ["They're on WhatsApp, where approval cards can't be filled in. Propose as usual: if the card still needs details, the result lists them, and you ask for all of them in one message, never for optional ones such as owner, dates, email or budget. Pass along any price, payment terms, site address, or a client payment's amount, date and method they already gave. Never ask for bank account numbers or payment references."] : []),
     ...(conversation.notes.length ? ["Since the last message:", ...conversation.notes.map((n) => `- ${n}`)] : []),
   ].join("\n");
 }
@@ -153,7 +153,7 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
   // Photos usually come first and the instruction after, so a message without photos lends the latest ones still in view.
   const photos = (m: Msg) => m.attachments.filter((a) => a.kind === "photo");
   const lent = photos(turn[0]).length ? [] : photos([...history].reverse().find((m) => m.role === "user" && photos(m).length) ?? turn[0]);
-  const toolCtx: ToolContext = { conversationId, messageId, attachments: lent.length ? lent : turn[0].attachments };
+  const toolCtx: ToolContext = { conversationId, messageId, attachments: lent.length ? lent : turn[0].attachments, channel: conversation.channel as "app" | "whatsapp" };
 
   if (turn.length === 1) {
     // The context message is stored, so later requests replay the same prefix.
