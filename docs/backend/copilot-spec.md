@@ -228,7 +228,7 @@ These are the three levels. **Owner:** approval is the default, so a new action 
 
 ### 5.9 Money
 
-Tools take integer sen. Amounts stated as a total with a quantity become a unit cost computed by server code, and rounding differences are shown on the card. Never split a total across items. Treat a stated amount as cost and show the marked-up client price on the card, because markup is applied on top of cost (author's call). Units must come from `WORK_UNITS`, so `sqft` is mapped to `sq ft` or refused.
+Tools take integer sen. Amounts stated as a total with a quantity become a unit cost computed by server code, and rounding differences are shown on the card. Never split a total across items. Treat a stated amount as cost and show the marked-up client price on the card, because markup is applied on top of cost (author's call). Known units are normalized through `normalizeUnit` (`sqft` becomes `sq ft`); any other unit is kept as said, except a bare length ("ft", "m"), which the card asks about.
 
 ## 6. Data model
 

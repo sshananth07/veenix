@@ -60,8 +60,9 @@ export const PROPERTY_TYPES = [
 
 export const LEAD_SOURCES = ["Facebook Ads", "Google Ads", "Instagram", "Referral", "Walk-in", "Other"];
 
-// How a line of work is measured. Kept to a short list so quantities stay
-// comparable across projects; "lot" is a lump sum (quantity is always 1).
+// The suggested ways a line of work is measured. Any other unit the contractor
+// types is kept as typed; these are the ones that stay comparable across
+// projects. "lot" is a lump sum (quantity is always 1).
 export const WORK_UNIT_GROUPS: { label: string; units: { value: string; hint: string }[] }[] = [
   {
     label: "Area",
@@ -84,13 +85,55 @@ export const WORK_UNIT_GROUPS: { label: string; units: { value: string; hint: st
       { value: "unit", hint: "Doors, windows, fixtures, appliances" },
       { value: "set", hint: "A bundled set, e.g. sanitary set, wardrobe set" },
       { value: "nos", hint: "Any other counted item" },
+      { value: "trip", hint: "Lorry or roro bin trips, e.g. debris disposal" },
     ],
   },
-  { label: "Time", units: [{ value: "day", hint: "Work priced by the day" }] },
+  {
+    label: "Volume",
+    units: [
+      { value: "cu m", hint: "Concrete, screed, fill, debris carted away" },
+      { value: "cu ft", hint: "Same as cu m, measured in feet" },
+    ],
+  },
+  {
+    label: "Time",
+    units: [
+      { value: "day", hint: "Work priced by the day" },
+      { value: "week", hint: "Hire priced by the week" },
+      { value: "month", hint: "Scaffolding or equipment hire, site supervision" },
+    ],
+  },
   { label: "Lump sum", units: [{ value: "lot", hint: "One price for the whole job: demolition, a full kitchen package" }] },
 ];
 
 export const WORK_UNITS = WORK_UNIT_GROUPS.flatMap((g) => g.units.map((u) => u.value));
+
+const UNIT_ALIASES: Record<string, string[]> = {
+  "sq ft": ["sqft", "sf", "ft2", "ft²", "square feet", "square foot", "sq feet"],
+  "sq m": ["sqm", "m2", "m²", "square metre", "square metres", "square meter", "square meters"],
+  // Bare "ft" or "m" could mean area or length, so they're not mapped.
+  "ft run": ["running feet", "running foot", "rft"],
+  "m run": ["running metre", "running meter", "rm run"],
+  point: ["points", "pt", "pts"],
+  unit: ["units"],
+  set: ["sets"],
+  nos: ["no", "pcs", "pc", "piece", "pieces"],
+  trip: ["trips", "load", "loads", "lorry", "lorry load", "pull"],
+  "cu m": ["m3", "m³", "cbm", "cubic metre", "cubic metres", "cubic meter", "cubic meters"],
+  "cu ft": ["cuft", "ft3", "ft³", "cubic feet", "cubic foot"],
+  day: ["days"],
+  week: ["weeks", "wk", "wks"],
+  month: ["months", "mth", "mths", "mo"],
+  lot: ["lump sum", "ls", "l/s"],
+};
+
+/** Maps how people write units onto WORK_UNITS ("sqft" → "sq ft"). Null when it isn't one of them. */
+export function normalizeUnit(raw: string): string | null {
+  const k = raw.toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
+  if (WORK_UNITS.includes(k)) return k;
+  const squashed = k.replace(/ /g, "");
+  return Object.entries(UNIT_ALIASES).find(([u, a]) => a.includes(k) || u.replace(/ /g, "") === squashed)?.[0] ?? null;
+}
 
 export const MATERIAL_UNITS = ["sq ft", "sq m", "ft run", "m run", "pcs", "nos", "box", "bag", "kg", "litre", "pail", "roll", "set", "lot"];
 

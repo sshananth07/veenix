@@ -6,7 +6,6 @@ import { deleteBomItem } from "@/actions/bom";
 import { FormDialog } from "@/components/FormDialog";
 import { BOM_GRID } from "@/components/projects/bom/grid";
 import { BomFormDialog } from "@/components/projects/bom/BomFormDialog";
-import { WORK_UNITS } from "@/lib/types";
 import { cn, formatCurrency, formatMoney2, formatNumber } from "@/lib/utils";
 
 export type BomRowData = {
@@ -66,18 +65,7 @@ export function BomRow({
         </div>
 
         <div className="text-sm tabular-nums">
-          {lump ? (
-            "Lump sum"
-          ) : (
-            <>
-              {formatNumber(bom.qty)} {bom.unit} × {formatMoney2(bom.unitCost)} per {bom.unit}
-              {!WORK_UNITS.includes(bom.unit) && (
-                <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800" title="Not a standard unit. Edit the line and pick what the quantity is measured in.">
-                  Check unit
-                </span>
-              )}
-            </>
-          )}
+          {lump ? "Lump sum" : `${formatNumber(bom.qty)} ${bom.unit} × ${formatMoney2(bom.unitCost)} per ${bom.unit}`}
         </div>
 
         <div className="text-sm font-semibold tabular-nums">{formatCurrency(cost)}</div>

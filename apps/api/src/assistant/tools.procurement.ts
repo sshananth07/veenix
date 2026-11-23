@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import {
   acceptQuoteInput, allocate, bomItemInput, formatDate, formatMoney2, formatNumber, lineTotal, PERFORMED_BY, poTermsInput, quoteInput, requestQuotesInput,
-  vendorPaymentInput, withMarkup, WORK_UNIT_GROUPS, WORK_UNITS, type AssistantCardInput,
+  vendorPaymentInput, normalizeUnit, withMarkup, WORK_UNIT_GROUPS, WORK_UNITS, type AssistantCardInput,
 } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
@@ -67,26 +67,12 @@ defineTool({
 
 // ---- Budget lines ----
 
-const UNIT_ALIASES: Record<string, string[]> = {
-  "sq ft": ["sqft", "sf", "ft2", "ft²", "square feet", "square foot", "sq feet"],
-  "sq m": ["sqm", "m2", "m²", "square metre", "square metres", "square meter", "square meters"],
-  // Bare "ft" or "m" could mean area or length, so they're refused and the assistant asks.
-  "ft run": ["running feet", "running foot", "rft"],
-  "m run": ["running metre", "running meter", "rm run"],
-  point: ["points", "pt", "pts"],
-  unit: ["units"],
-  set: ["sets"],
-  nos: ["no", "pcs", "pc", "piece", "pieces"],
-  day: ["days"],
-  lot: ["lump sum", "ls"],
-};
-
-/** Maps how people write units onto WORK_UNITS. Null when it isn't one of them. */
-export function normalizeUnit(raw: string): string | null {
-  const k = raw.toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
-  if (WORK_UNITS.includes(k)) return k;
-  const squashed = k.replace(/ /g, "");
-  return Object.entries(UNIT_ALIASES).find(([u, a]) => a.includes(k) || u.replace(/ /g, "") === squashed)?.[0] ?? null;
+// Bare lengths could mean area or length run, so they're asked, not guessed.
+const AMBIGUOUS_UNITS = ["ft", "feet", "foot", "m", "metre", "metres", "meter", "meters"];
+/** The unit as stored: a known unit normalized ("sqft" → "sq ft"), any other kept as said. Null when ambiguous or too long. */
+export function lineUnit(raw: string): string | null {
+  const t = raw.trim();
+  return normalizeUnit(t) ?? (AMBIGUOUS_UNITS.includes(t.toLowerCase()) || t.length > 20 ? null : t);
 }
 
 // Each line carries only what the user said; the rest is null and becomes a card field, as in the app's budget item form.
@@ -111,7 +97,7 @@ const UNIT_LABELS = WORK_UNITS.map((u) => `${WORK_UNIT_GROUPS.find((g) => g.unit
 
 /** A line's facts so far: units checked, lump sums fixed at 1, and a unit cost from the stated rate or the stated total. */
 function lineFacts(l: BudgetLine) {
-  const unit = l.unit ? normalizeUnit(l.unit) : null;
+  const unit = l.unit ? lineUnit(l.unit) : null;
   const qty = unit === "lot" ? 1 : l.qty;
   // Never split a total across lines: each line's own total becomes its own unit cost.
   const unitCost = l.unitCostSen ?? (l.totalSen != null && qty ? Math.round(l.totalSen / qty) : null);
@@ -155,7 +141,7 @@ defineApprovalAction({
       }
       if (!f.workPackage) ask({ key: "workPackage", label: `Line ${i + 1}: job name`, kind: "text", hint: "e.g. Kitchen cabinets" });
       if (!f.unit) {
-        const said = l.unit ? `"${l.unit}" isn't a unit Veenix uses; ` : "";
+        const said = l.unit ? `"${l.unit}" could be length or area; ` : "";
         ask({ key: "unit", label: `${name}: measured in`, kind: "choice", options: WORK_UNITS, optionLabels: UNIT_LABELS }, `${name}: measured in (${said}one of ${WORK_UNITS.join(", ")})`);
       }
       if (f.qty == null) ask({ key: "qty", label: `${name}: quantity`, kind: "number" });

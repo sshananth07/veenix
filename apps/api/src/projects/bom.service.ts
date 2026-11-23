@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { calcBomTotal, lineTotal, WORK_UNITS, type BomItemInput } from "@veenix/shared";
+import { calcBomTotal, lineTotal, normalizeUnit, type BomItemInput } from "@veenix/shared";
 import { findSub } from "../common/fields";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
@@ -93,17 +93,16 @@ export class BomService {
       if (!findSub(project.workItems, input.workItemId)) throw rule("Choose a valid work item");
       const current = bomItemId ? findSub(project.bomItems, bomItemId) : undefined;
       if (bomItemId && !current) throw notFound("BOM line");
-      // A unit outside the list is only allowed if the line already had it (old data).
-      if (!WORK_UNITS.includes(input.unit) && current?.unit !== input.unit) throw rule("Choose a unit from the list");
-
-      const qty = input.unit === "lot" ? 1 : input.qty;
+      // Known units are normalized ("sqft" → "sq ft"); any other is kept as the contractor typed it.
+      const unit = normalizeUnit(input.unit) ?? input.unit;
+      const qty = unit === "lot" ? 1 : input.qty;
       const materials = input.performedBy === "SELF" ? input.materials.map((m) => ({ ...m, total: lineTotal(m.qty, m.unitCost) })) : [];
       const { total } = calcBomTotal({ qty, unitCost: input.unitCost, materials });
       if (total <= 0) throw rule("Enter a cost: the line total must be greater than zero");
 
       const fields = {
         workItemId: new Types.ObjectId(input.workItemId), workPackage: input.workPackage, description: input.description,
-        qty, unit: input.unit, unitCost: input.unitCost, estTotal: total, performedBy: input.performedBy, materials,
+        qty, unit, unitCost: input.unitCost, estTotal: total, performedBy: input.performedBy, materials,
       };
       if (current) {
         if (input.performedBy === "SELF" && (await RfqModel.exists({ projectId, bomItemId }))) {

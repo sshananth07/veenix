@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Types } from "mongoose";
 import "./tools.project";
-import { normalizeUnit } from "./tools.procurement";
+import { normalizeUnit } from "@veenix/shared";
+import { lineUnit } from "./tools.procurement";
 import { approve, type Card } from "./pending";
 import { executeTool } from "./tools";
 import { PendingActionModel } from "./models";
@@ -38,11 +39,24 @@ const values = (card: Card) => card.lines.map((l) => l.value).join(" | ");
 const bom = async (p: Types.ObjectId) => (await asOwner(() => ProjectModel.findById(p).lean()))!.bomItems;
 
 describe("propose_budget_lines", () => {
-  it("normalizes units to WORK_UNITS, or returns null", () => {
+  it("normalizes known units, keeps any other as said, and asks about bare lengths", () => {
     expect(["sqft", "sq.ft", "Square Feet", "SQ FT", "sf"].map(normalizeUnit)).toEqual(Array(5).fill("sq ft"));
     expect(normalizeUnit("m2")).toBe("sq m");
     expect(normalizeUnit("pts")).toBe("point");
+    expect(normalizeUnit("m3")).toBe("cu m");
     expect(normalizeUnit("bucket")).toBeNull();
+    expect(lineUnit("lorry load")).toBe("trip");
+    expect(lineUnit(" layer ")).toBe("layer");
+    expect(lineUnit("ft")).toBeNull();
+    expect(lineUnit("x".repeat(21))).toBeNull();
+  });
+
+  it("a unit outside the list is saved as said", async () => {
+    const p = await newProject();
+    const { card, id } = await propose(p, { qty: 2, unit: "layer", unitCostSen: 30_000 });
+    expect(card.missing).toEqual([]);
+    await asOwner(() => approve(id));
+    expect((await bom(p))[0]).toMatchObject({ unit: "layer", qty: 2, unitCost: 30_000 });
   });
 
   it("400 sq ft at a RM6,000 allowance is one line at RM15.00", async () => {
@@ -83,15 +97,15 @@ describe("propose_budget_lines", () => {
     expect((await bom(p))[0]).toMatchObject({ workPackage: "Tiling", unitCost: 1250, estTotal: 500_000 });
   });
 
-  it("an unknown unit and a missing quantity become card fields; filling them in adds the line", async () => {
+  it("a bare length and a missing rate become card fields; filling them in adds the line", async () => {
     const p = await newProject();
-    const { card, id } = await propose(p, { workPackage: "Paint", qty: 3, unit: "bucket" });
+    const { card, id } = await propose(p, { workPackage: "Skirting", qty: 30, unit: "ft" });
     expect(card.inputs!.map((i) => [i.key, i.kind])).toEqual([["lines.0.unit", "choice"], ["lines.0.unitCostSen", "money"]]);
-    expect(card.inputs![0]).toMatchObject({ label: "Paint: measured in", options: expect.arrayContaining(["sq ft", "nos", "lot"]), optionLabels: expect.arrayContaining(["Area (sq ft)", "Count (nos)"]) });
-    expect(card.missing[0]).toContain('"bucket" isn\'t a unit Veenix uses');
-    expect(values(card)).toBe("Flooring, 3 bucket (from your message)");
-    await asOwner(() => approve(id, { "lines.0.unit": "nos", "lines.0.unitCostSen": 4500 }));
-    expect((await bom(p))[0]).toMatchObject({ workPackage: "Paint", unit: "nos", qty: 3, unitCost: 4500 });
+    expect(card.inputs![0]).toMatchObject({ label: "Skirting: measured in", options: expect.arrayContaining(["sq ft", "ft run", "lot"]), optionLabels: expect.arrayContaining(["Area (sq ft)", "Length (ft run)"]) });
+    expect(card.missing[0]).toContain('"ft" could be length or area');
+    expect(values(card)).toBe("Flooring, 30 ft (from your message)");
+    await asOwner(() => approve(id, { "lines.0.unit": "ft run", "lines.0.unitCostSen": 800 }));
+    expect((await bom(p))[0]).toMatchObject({ workPackage: "Skirting", unit: "ft run", qty: 30, unitCost: 800 });
   });
 
   it("asks for the work item from the project's list, and the job name and quantity", async () => {
