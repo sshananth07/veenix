@@ -26,6 +26,7 @@ type Reply = { text: string; messageId: Types.ObjectId };
 type Msg = { _id: Types.ObjectId; role: string; text: string; items: unknown[]; attachments: Attachment[]; transcript?: string | null; sourceEventId?: string | null; stop?: string | null; page?: AssistantPageInput | null };
 
 const log = new Logger("Assistant");
+const PROACTIVE_IN_VIEW = 3; // reminders and summaries a new chat's first reply can see; months of summaries would only cost tokens
 const sinks = new Map<string, (conversation: Conversation, reply: Reply) => Promise<void>>();
 const workingSignals = new Map<string, (conversation: Conversation, userMessage: Msg) => Promise<void>>();
 
@@ -148,7 +149,13 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
 
   // History: the last few exchanges before this message, cut at a user message so tool calls keep their results.
   const earlier = await AssistantMessageModel.find({ conversationId, role: "user", _id: { $lt: messageId } }).sort({ _id: -1 }).limit(HISTORY_EXCHANGES).select("_id").lean();
-  const from = earlier.at(-1)?._id ?? messageId;
+  let from = earlier.at(-1)?._id ?? messageId;
+  if (earlier.length < HISTORY_EXCHANGES) {
+    // The window reaches the start of the chat: keep the last few things VeenBot sent by itself before it (a reminder,
+    // the morning summary), which belong to no user message, so a first reply like "done" has them in view.
+    const sent = await AssistantMessageModel.find({ conversationId, role: "assistant", turnOf: null, _id: { $lt: from } }).sort({ _id: -1 }).limit(PROACTIVE_IN_VIEW).select("_id").lean();
+    from = sent.at(-1)?._id ?? from;
+  }
   const history = (await AssistantMessageModel.find({ conversationId, _id: { $gte: from }, turnOf: { $ne: messageId } }).sort({ _id: 1 }).lean()) as Msg[];
   // Photos usually come first and the instruction after, so a message without photos lends the latest ones still in view.
   const photos = (m: Msg) => m.attachments.filter((a) => a.kind === "photo");

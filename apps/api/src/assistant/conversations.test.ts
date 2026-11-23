@@ -19,6 +19,8 @@ import { ProjectModel } from "../projects/project.model";
 import { asOrg, newId } from "../../test/ctx";
 import { newKey, putObject } from "../storage/storage";
 import { SiteUpdateModel } from "../updates/site-update.model";
+import { TaskModel } from "../tasks/task.model";
+import { remember } from "./proactive";
 
 vi.mock("./llm", () => ({ createMessage: vi.fn() }));
 const llm = vi.mocked(createMessage);
@@ -176,6 +178,25 @@ describe("conversation set", () => {
     const answered = await send("Naveen Residence, 8 Jalan Melawati, 53100 Kuala Lumpur, Selangor", [call("propose_convert_lead", { ...base, projectName: "Naveen Residence", address })], [say("Ready to approve.")]);
     expect(answered.calls[0].result).toContain("Not applied");
     expect(await cards()).toBe(before + 1);
+  });
+
+  it("WhatsApp: \"done\" after a reminder completes that task without asking which (CAP-6, CAP-7)", async () => {
+    await as(() => AssistantConversationModel.deleteMany({ userId: user, channel: "whatsapp" })); // one thread per user
+    const [task] = await as(() => TaskModel.create([{ title: "Call Tan", createdBy: user, assigneeId: user }]));
+    // What the reminder job keeps after sending (proactive.test checks the job does this).
+    await as(() => remember(user, 'Reminder: "Call Tan" is due at 3:00 pm.', `VeenBot sent a WhatsApp reminder for "Call Tan" (task id ${task._id}), due at 3:00 pm. A reply like "done" means this task.`));
+    const conv = (await as(() => AssistantConversationModel.findOne({ userId: user, channel: "whatsapp" }).lean()))!;
+
+    llm.mockResolvedValueOnce(resp([call("complete_task", { taskId: String(task._id) })])).mockResolvedValueOnce(resp([say("Marked done.")]));
+    const context = await as(async () => {
+      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text: "done" }]);
+      await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
+      await runTurn(conv._id, m._id);
+      return (await AssistantMessageModel.findOne({ turnOf: m._id, role: "context" }).lean())!.text;
+    });
+    expect(context).toContain(`"Call Tan" (task id ${task._id})`);
+    expect(JSON.stringify(llm.mock.calls.at(-2)![0].input)).toContain('Reminder: \\"Call Tan\\" is due at 3:00 pm.'); // the reminder is in the history the model sees
+    expect(await as(() => TaskModel.findById(task._id).lean())).toMatchObject({ status: "done" });
   });
 
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {

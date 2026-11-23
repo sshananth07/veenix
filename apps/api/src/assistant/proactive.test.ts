@@ -15,7 +15,7 @@ import { SiteUpdateModel } from "../updates/site-update.model";
 import { WhatsAppLinkModel } from "../whatsapp/link.model";
 import { sendTemplate, sendText } from "../whatsapp/client";
 import { asOrg, newId } from "../../test/ctx";
-import { AssistantMessageModel, PendingActionModel } from "./models";
+import { AssistantConversationModel, AssistantMessageModel, PendingActionModel } from "./models";
 import { buildSummary, purgeOldAudio, scheduleDaily } from "./proactive";
 
 vi.mock("../storage/storage", async (importOriginal) => {
@@ -219,6 +219,15 @@ describe("task reminders", () => {
     expect(sentTo(ALICE)).toHaveLength(0); // not yet
     await reachReminders(id);
     expect(sentTo(ALICE)).toHaveLength(1);
+  });
+
+  it("keeps the reminder in the person's WhatsApp chat, with the task's id for a \"done\" reply", async () => {
+    const { id } = await asCreator(() => tasks.create({ title: "Call Tan", assigneeId: String(alice), dueAt: inHours(3) }));
+    await reachReminders(id);
+    const conv = await asAlice(() => AssistantConversationModel.findOne({ userId: alice, channel: "whatsapp" }).lean());
+    expect(conv!.notes.at(-1)).toContain(`"Call Tan" (task id ${id})`);
+    const said = await asAlice(() => AssistantMessageModel.findOne({ conversationId: conv!._id, role: "assistant" }).sort({ _id: -1 }).lean());
+    expect(said!.text).toMatch(/^Reminder: "Call Tan" is due at /);
   });
 
   it("a completed task sends nothing", async () => {

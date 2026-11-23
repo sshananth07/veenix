@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { type Types } from "mongoose";
 import { runAsMember } from "../auth/member-ctx";
 import { ctx } from "../common/context";
 import { redis } from "../common/redis";
@@ -12,7 +12,7 @@ import { myTasks } from "../tasks/tasks.service";
 import { SiteUpdateModel } from "../updates/site-update.model";
 import { inWindow, sendTemplate, sendText, whatsappConfigured } from "../whatsapp/client";
 import { WhatsAppLinkModel } from "../whatsapp/link.model";
-import { PendingActionModel } from "./models";
+import { AssistantConversationModel, AssistantMessageModel, PendingActionModel } from "./models";
 
 const DAY_MS = 86_400_000;
 const MYT_MS = 8 * 3_600_000; // Malaysia is UTC+8 all year
@@ -57,6 +57,19 @@ export async function buildSummary(now = new Date()): Promise<Summary | null> {
   return { overdue, dueToday, waitingApproval, quietProjects };
 }
 
+/**
+ * What VeenBot sent by itself, kept in the person's WhatsApp chat (made if they've never written), so a reply such as
+ * "done" has something to refer to. note, when given, reaches the next turn's context with the ids the reply needs.
+ */
+export async function remember(userId: Types.ObjectId, text: string, note?: string) {
+  const conv = await AssistantConversationModel.findOneAndUpdate(
+    { userId, channel: "whatsapp" },
+    { $setOnInsert: { title: "WhatsApp" }, ...(note ? { $push: { notes: note } } : {}) },
+    { upsert: true, new: true },
+  ).lean();
+  await AssistantMessageModel.create([{ conversationId: conv!._id, role: "assistant", text, stop: "server" }]);
+}
+
 const projectList = (names: string[]) => (names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", "));
 
 function summaryText(s: Summary) {
@@ -73,10 +86,13 @@ registerJob<{ userId: string; date: string }>(
     if (!link?.notify || !link.activeOrgId?.equals(ctx().orgId)) return;
     const s = await runAsMember(link.activeOrgId, link.userId, () => buildSummary());
     if (!s || s === "not_a_member") return;
-    if (inWindow(link)) return void (await sendText(link.phone, summaryText(s)));
-    // The owner's approved morning_summary template: {{1}} overdue, {{2}} due today, {{3}} waiting approval, {{4}} quiet projects. Its wording claims no changes.
-    const params = [String(s.overdue), String(s.dueToday), String(s.waitingApproval), projectList(s.quietProjects) || "none"];
-    await sendTemplate(link.phone, "morning_summary", "en", [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }]);
+    if (inWindow(link)) await sendText(link.phone, summaryText(s));
+    else {
+      // The owner's approved morning_summary template: {{1}} overdue, {{2}} due today, {{3}} waiting approval, {{4}} quiet projects. Its wording claims no changes.
+      const params = [String(s.overdue), String(s.dueToday), String(s.waitingApproval), projectList(s.quietProjects) || "none"];
+      await sendTemplate(link.phone, "morning_summary", "en", [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }]);
+    }
+    await remember(link.userId, summaryText(s));
   },
   { maxAttempts: 3 }, // a summary hours late isn't worth sending
 );
@@ -94,9 +110,11 @@ registerJob<{ taskId: string; dueAt: string }>(
     const link = await WhatsAppLinkModel.findOne({ userId: task.assigneeId }).lean();
     if (!link?.notify) return;
     const title = task.title.replace(/\s+/g, " ").slice(0, 200), at = timeInMalaysia(task.dueAt!);
-    if (inWindow(link)) return void (await sendText(link.phone, `Reminder: "${title}" is due at ${at}.`));
+    const said = `Reminder: "${title}" is due at ${at}.`;
+    if (inWindow(link)) await sendText(link.phone, said);
     // The owner's approved task_reminder template: {{1}} task title, {{2}} time.
-    await sendTemplate(link.phone, "task_reminder", "en", [{ type: "body", parameters: [title, at].map((text) => ({ type: "text", text })) }]);
+    else await sendTemplate(link.phone, "task_reminder", "en", [{ type: "body", parameters: [title, at].map((text) => ({ type: "text", text })) }]);
+    await remember(link.userId, said, `VeenBot sent a WhatsApp reminder for "${title}" (task id ${task._id}), due at ${at}. A reply like "done" means this task.`);
   },
   { maxAttempts: 3 }, // a reminder after the task's time is no use
 );
