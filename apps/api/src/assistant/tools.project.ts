@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, getPackages, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, taskInput, type ProjectStage } from "@veenix/shared";
+import { ASSIGNABLE_ROLES, getPackages, MY_TZ, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, taskInput, taskPatchInput, type ProjectStage } from "@veenix/shared";
 import { audit } from "../audit/audit";
+import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { loadProject } from "../projects/project.model";
 import { ProjectsService } from "../projects/projects.service";
@@ -86,26 +87,70 @@ defineTool({
   undo: async (data) => updates.remove(new Types.ObjectId((data as { updateId: string }).updateId)),
 });
 
+// A due time as the user said it, in Malaysia time (UTC+8 all year). A day alone is 9:00 a.m.
+const DEFAULT_TIME = "09:00";
+const due = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, "Use YYYY-MM-DD, with THH:MM only if the user gave a time").nullable();
+function dueAt(v: string): Date {
+  const [day, time = DEFAULT_TIME] = v.split("T");
+  const d = new Date(`${day}T${time}:00+08:00`);
+  if (Number.isNaN(d.getTime())) throw rule(`"${v}" isn't a date`);
+  return d;
+}
+const when = (d: Date) =>
+  new Intl.DateTimeFormat("en-MY", { timeZone: MY_TZ, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(d).replace(",", "");
+const DUE_HELP = 'due is the day as YYYY-MM-DD, adding THH:MM (24-hour, Malaysia time) only if the user gave a time: a day alone means 9:00 am, so never ask for a time.';
+
 defineTool({
   name: "create_task",
-  description: "Create a task or follow-up, optionally assigned to a member, due at a time, and linked to a project or lead.",
+  description: `Create a task, follow-up or reminder, optionally assigned to a member, due at a time, and linked to a project or lead. ${DUE_HELP} A task with a due time and no assignee is the user's own, and they get the reminder.`,
   input: z.strictObject({
     title: z.string().trim().min(1).max(200),
     assigneeId: id.nullable(),
-    dueAt: z.iso.datetime({ offset: true }).nullable(),
+    due,
     projectId: id.nullable(),
     leadId: id.nullable(),
   }),
   permission: "task:write",
   level: "apply",
-  run: async (input, c) => {
-    const { id: taskId } = await tasks.create(taskInput.parse(input), { messageId: c.messageId });
-    return { content: `Created the task "${input.title}".`, undo: { taskId } };
+  run: async ({ due: d, assigneeId, ...rest }, c) => {
+    const at = d ? dueAt(d) : null;
+    // Reminders go to the assignee only, so "remind me" with nobody named means the user.
+    const assignee = assigneeId ?? (at ? String(ctx().userId) : null);
+    const { id: taskId } = await tasks.create(taskInput.parse({ ...rest, assigneeId: assignee, dueAt: at }), { messageId: c.messageId });
+    return { content: `Created the task "${rest.title}"${at ? `, due ${when(at)}` : ""}.`, undo: { taskId } };
   },
   undo: async (data) => {
     const taskId = new Types.ObjectId((data as { taskId: string }).taskId);
     if (await TaskModel.exists({ _id: taskId, status: "done" })) throw rule("This has changed since. Open it in Veenix.");
     await tasks.remove(taskId);
+  },
+});
+
+type TaskFields = { title?: string; dueAt?: string | null; assigneeId?: string | null };
+const fieldsOf = (t: { title: string; dueAt?: Date | null; assigneeId?: Types.ObjectId | null }, keys: string[]): TaskFields =>
+  Object.fromEntries(keys.map((k) => [k, k === "title" ? t.title : k === "dueAt" ? (t.dueAt?.toISOString() ?? null) : (t.assigneeId ? String(t.assigneeId) : null)]));
+
+defineTool({
+  name: "update_task",
+  description: `Change one of the user's tasks: rename it, move it to another day or time, or give it to another member. Pass only what changes; the rest null. ${DUE_HELP} taskId from list_my_tasks, get_lead or a reminder.`,
+  input: z.strictObject({ taskId: id, title: z.string().trim().min(1).max(200).nullable(), due, assigneeId: id.nullable() }),
+  permission: "task:write",
+  level: "apply",
+  run: async ({ taskId, title, due: d, assigneeId }) => {
+    const t = await TaskModel.findOne({ _id: taskId, ...taskScope() }).lean();
+    if (!t) throw notFound("Task");
+    const patch: TaskFields = { ...(title ? { title } : {}), ...(d ? { dueAt: dueAt(d).toISOString() } : {}), ...(assigneeId ? { assigneeId } : {}) };
+    const keys = Object.keys(patch);
+    if (!keys.length) throw rule("Say what to change: the title, the day or time, or who it's for.");
+    await tasks.update(t._id, taskPatchInput.parse(patch));
+    const said = patch.dueAt ? `Moved "${patch.title ?? t.title}" to ${when(new Date(patch.dueAt))}.` : `Updated "${patch.title ?? t.title}".`;
+    return { content: said, undo: { taskId, before: fieldsOf(t, keys), after: patch } };
+  },
+  undo: async (data) => {
+    const { taskId, before, after } = data as { taskId: string; before: TaskFields; after: TaskFields };
+    const now = await TaskModel.findById(taskId).lean();
+    if (!now || JSON.stringify(fieldsOf(now, Object.keys(after))) !== JSON.stringify(after)) throw rule("This has changed since. Open it in Veenix.");
+    await tasks.update(now._id, taskPatchInput.parse(before));
   },
 });
 

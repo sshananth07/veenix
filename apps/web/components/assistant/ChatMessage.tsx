@@ -18,6 +18,7 @@ const STEP_LABELS: Record<string, string> = {
   query_records: "Looked up records",
   add_project_update: "Added a site update",
   create_task: "Created a task",
+  update_task: "Changed a task",
   complete_task: "Marked a task done",
   set_project_stage: "Changed the stage",
   report_unsupported_request: "Noted a request it can't do yet",

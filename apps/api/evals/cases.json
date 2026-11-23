@@ -263,6 +263,15 @@
       "forbid": ["create_task"]
     },
     {
+      "id": "reminder-default-time",
+      "kind": "should",
+      "role": "owner",
+      "channel": "whatsapp",
+      "messages": ["remind me to order tiles on friday", "actually move it to monday 3pm"],
+      "expect": [{ "name": "create_task" }, { "name": "update_task" }],
+      "reply": "9:00|9 ?am|3:00|3 ?pm"
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",
