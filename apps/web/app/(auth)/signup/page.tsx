@@ -1,8 +1,9 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { LogIn } from "lucide-react";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { AuthLinkCard } from "@/components/auth/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -13,7 +14,7 @@ export default function SignupPage() {
       title="Create your account"
       subtitle="You'll verify your email and set up two-factor sign-in next."
       submitLabel="Create account"
-      footer={<>Already have an account? <Link className="underline" href="/login">Sign in</Link></>}
+      links={<AuthLinkCard index={0} href="/login" icon={LogIn} title="Already have an account?" hint="Sign in instead." />}
       onSubmit={async (f) => {
         const email = String(f.get("email"));
         const { error } = await authClient.signUp.email({ name: String(f.get("name")), email, password: String(f.get("password")), callbackURL: "/setup-mfa" });

@@ -1,8 +1,9 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { LogIn } from "lucide-react";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { AuthLinkCard } from "@/components/auth/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -13,7 +14,7 @@ export default function ForgotPasswordPage() {
       title="Reset your password"
       subtitle={sent ? "If that email has an account, a reset link is on its way." : "We'll email you a link to choose a new password."}
       submitLabel="Send reset link"
-      footer={<Link className="underline" href="/login">Back to sign in</Link>}
+      links={<AuthLinkCard index={0} href="/login" icon={LogIn} title="Remembered it?" hint="Back to sign in." />}
       onSubmit={async (f) => {
         // The same answer whatever happens, so the form reveals nothing about which emails have accounts.
         await authClient.requestPasswordReset({ email: String(f.get("email")), redirectTo: "/reset-password" });

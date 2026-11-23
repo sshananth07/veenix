@@ -1,8 +1,10 @@
-export default function VerifyEmailPage({ searchParams }: { searchParams: { email?: string } }) {
+import { authCard } from "@/components/auth/card";
+export default async function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
+  const { email } = await searchParams;
   return (
-    <div className="w-full max-w-sm space-y-2 rounded-xl border bg-card p-6 shadow-xs">
-      <h1 className="text-xl font-semibold">Check your email</h1>
-      <p className="text-sm text-muted-foreground">We sent a link to {searchParams.email ?? "your email"}. Open it to continue.</p>
+    <div className={`${authCard} space-y-2`}>
+      <h1 className="text-3xl font-semibold tracking-tight">Check your email</h1>
+      <p className="text-sm text-muted-foreground">We sent a link to {email ?? "your email"}. Open it to continue.</p>
     </div>
   );
 }
