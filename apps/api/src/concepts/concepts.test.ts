@@ -186,15 +186,6 @@ describe("generate_room_concept", () => {
     expect(await asOwner(() => DesignConceptModel.countDocuments())).toBe(before);
   });
 
-  it("uses a photo from an earlier message when this one has none", async () => {
-    const chat = (await asOwner(() => AssistantConversationModel.create([{ userId: owner, channel: "app" }])))[0]._id;
-    const key = await storePhoto(1);
-    await asOwner(() => AssistantMessageModel.create([{ conversationId: chat, role: "user", text: "the room", attachments: photos([key]) }]));
-    const r = await start({}, { ...tc([]), conversationId: chat });
-    expect(r.isError).toBe(false);
-    expect(await latest()).toMatchObject({ sourceKey: key });
-  });
-
   it("uses up to three photos, the first as the before image", async () => {
     const keys = await Promise.all([1, 2, 3, 4].map(storePhoto));
     await start({}, tc(photos(keys)));

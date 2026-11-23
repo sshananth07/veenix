@@ -15,6 +15,8 @@ import { reindexOrg } from "../search/reindex";
 import { LeadModel } from "../leads/lead.model";
 import { ProjectModel } from "../projects/project.model";
 import { asOrg, newId } from "../../test/ctx";
+import { newKey, putObject } from "../storage/storage";
+import { SiteUpdateModel } from "../updates/site-update.model";
 
 vi.mock("./llm", () => ({ createMessage: vi.fn() }));
 const llm = vi.mocked(createMessage);
@@ -33,11 +35,13 @@ const resp = (output: object[]) => ({ id: "r", status: "completed", output, outp
 /** A chat. Each message's model replies are scripted in order; it returns that message's tool results and context message. */
 async function chat(channel: "app" | "whatsapp" = "app", over: Partial<RequestContext> = {}) {
   const [conv] = await as(() => AssistantConversationModel.create([{ userId: user, channel }]));
-  return (said: string | { text: string; page: AssistantPageInput }, ...replies: object[][]) => {
-    const { text, page } = typeof said === "string" ? { text: said, page: null } : said;
+  type Said = { text: string; page?: AssistantPageInput; photos?: string[] };
+  return (said: string | Said, ...replies: object[][]) => {
+    const { text, page = null, photos = [] }: Said = typeof said === "string" ? { text: said } : said;
+    const attachments = photos.map((key, i) => ({ key, name: `photo${i + 1}.jpg`, kind: "photo" as const }));
     for (const r of replies) llm.mockResolvedValueOnce(resp(r));
     return as(async () => {
-      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text, page }]);
+      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text, page, attachments }]);
       await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
       await runTurn(conv._id, m._id);
       const calls = (await AssistantToolCallModel.find({ conversationId: conv._id, messageId: m._id }).sort({ _id: 1 }).lean()).map((c) => ({ tool: c.toolName, result: c.result, isError: c.isError }));
@@ -118,6 +122,31 @@ describe("conversation set", () => {
       expect(context).not.toContain("Ismail");
       expect(context).toContain(`They're on the page /projects/${devi._id}`);
     });
+  });
+
+  it("photos first, instruction later → the update gets those photos, without asking to resend (CAP-10)", async () => {
+    const devi = await as(async () => (await ProjectModel.findOne({ code: "PRJ-2026-045" }).lean())!);
+    const keys = await as(() => Promise.all([1, 2].map(async (b) => {
+      const key = newKey("photos", ".jpg");
+      await putObject(key, Buffer.from([0xff, 0xd8, 0xff, 0xe0, b]), "image/jpeg");
+      return key;
+    })));
+    const update = (text: string) => call("add_project_update", { projectId: String(devi._id), kind: "progress", text, attachPhotos: true });
+
+    const send = await chat();
+    await send({ text: "", photos: keys }, [say("Got the photos. Which project?")]);
+    await send("it's Devi's kitchen", [say("Noted.")]);
+    const { calls, context } = await send("add a progress update with them: cabinets installed", [update("cabinets installed")], [say("Added.")]);
+    expect(calls[0]).toMatchObject({ tool: "add_project_update", isError: false });
+    expect(context).toContain("Tools that use photos get the 2 sent earlier in this chat.");
+    const saved = await as(() => SiteUpdateModel.findOne({ text: "cabinets installed" }).lean());
+    expect(saved!.photos).toHaveLength(2);
+
+    // Another chat never sees them.
+    const other = await chat();
+    const elsewhere = await other("add a progress update with the photos: tiling", [update("tiling")], [say("Added.")]);
+    expect(elsewhere.context).not.toContain("sent earlier");
+    expect((await as(() => SiteUpdateModel.findOne({ text: "tiling" }).lean()))!.photos).toHaveLength(0);
   });
 
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {

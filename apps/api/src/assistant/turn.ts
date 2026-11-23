@@ -115,7 +115,7 @@ async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI
   return input;
 }
 
-async function contextText(conversation: Parameters<typeof workingSetText>[0] & { channel: string; projectId?: Types.ObjectId | null; notes: string[] }, page: AssistantPageInput | null | undefined) {
+async function contextText(conversation: Parameters<typeof workingSetText>[0] & { channel: string; projectId?: Types.ObjectId | null; notes: string[] }, page: AssistantPageInput | null | undefined, lentPhotos = 0) {
   const c = ctx();
   // The page a message was sent from replaces the project the chat was opened from: the user may have moved on since.
   const [user, project, onPage, remembered] = await Promise.all([
@@ -130,6 +130,7 @@ async function contextText(conversation: Parameters<typeof workingSetText>[0] & 
     `User: ${user?.name || "unknown"}, role ${c.role}.`,
     onPage ?? (project ? `They opened the chat from project ${project.name} (${project.code}), id ${project._id}.` : "No current project."),
     ...(remembered ? [remembered] : []),
+    ...(lentPhotos ? [`This message has no photos. Tools that use photos get the ${lentPhotos} sent earlier in this chat.`] : []),
     // Per channel, so the cached system prompt stays the same for every chat.
     ...(conversation.channel === "whatsapp" ? ["They're on WhatsApp, where approval cards can't be filled in. Before proposing, ask for any price, payment terms, site address, or a client payment's amount, date and method the card would need, so it can be approved here. Never ask for bank account numbers or payment references."] : []),
     ...(conversation.notes.length ? ["Since the last message:", ...conversation.notes.map((n) => `- ${n}`)] : []),
@@ -144,19 +145,22 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
   if (!conversation) return;
 
   let turn = (await AssistantMessageModel.find({ conversationId, turnOf: messageId }).sort({ _id: 1 }).lean()) as Msg[];
-  if (turn.length === 1) {
-    // The context message is stored, so later requests replay the same prefix.
-    const [m] = await AssistantMessageModel.create([{ conversationId, role: "context", text: await contextText(conversation, turn[0].page), turnOf: messageId }]);
-    await AssistantConversationModel.updateOne({ _id: conversationId }, { $pull: { notes: { $in: conversation.notes } } });
-    turn = [...turn, m.toObject() as Msg];
-  }
 
   // History: the last few exchanges before this message, cut at a user message so tool calls keep their results.
   const earlier = await AssistantMessageModel.find({ conversationId, role: "user", _id: { $lt: messageId } }).sort({ _id: -1 }).limit(HISTORY_EXCHANGES).select("_id").lean();
   const from = earlier.at(-1)?._id ?? messageId;
   const history = (await AssistantMessageModel.find({ conversationId, _id: { $gte: from }, turnOf: { $ne: messageId } }).sort({ _id: 1 }).lean()) as Msg[];
-  const attachments = turn[0].attachments;
-  const toolCtx: ToolContext = { conversationId, messageId, attachments };
+  // Photos usually come first and the instruction after, so a message without photos lends the latest ones still in view.
+  const photos = (m: Msg) => m.attachments.filter((a) => a.kind === "photo");
+  const lent = photos(turn[0]).length ? [] : photos([...history].reverse().find((m) => m.role === "user" && photos(m).length) ?? turn[0]);
+  const toolCtx: ToolContext = { conversationId, messageId, attachments: lent.length ? lent : turn[0].attachments };
+
+  if (turn.length === 1) {
+    // The context message is stored, so later requests replay the same prefix.
+    const [m] = await AssistantMessageModel.create([{ conversationId, role: "context", text: await contextText(conversation, turn[0].page, lent.length), turnOf: messageId }]);
+    await AssistantConversationModel.updateOne({ _id: conversationId }, { $pull: { notes: { $in: conversation.notes } } });
+    turn = [...turn, m.toObject() as Msg];
+  }
 
   for (;;) {
     const last = turn.at(-1)!;

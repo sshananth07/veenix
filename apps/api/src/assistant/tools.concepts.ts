@@ -5,20 +5,14 @@ import { rule } from "../common/errors";
 import { OVER_CAP, overSpendCap } from "./limits";
 import { DesignConceptModel } from "../concepts/concept.model";
 import { startConcept } from "../concepts/concepts.service";
-import { AssistantMessageModel } from "./models";
 import { defineTool, type ToolContext } from "./tools";
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Use an id from a tool result");
 const oid = (s: string | null) => (s ? new Types.ObjectId(s) : null);
 const MAX_PHOTOS = 3;
 
-/** This message's photos, or else the latest earlier message's in the same chat. Never a URL. */
-async function photoKeys(c: ToolContext) {
-  const here = c.attachments.filter((a) => a.kind === "photo").map((a) => a.key);
-  if (here.length) return here;
-  const earlier = await AssistantMessageModel.findOne({ conversationId: c.conversationId, role: "user", "attachments.kind": "photo" }).sort({ _id: -1 }).select("attachments").lean();
-  return (earlier?.attachments ?? []).filter((a) => a.kind === "photo").map((a) => a.key);
-}
+/** The turn's photos: this message's, or the latest earlier ones still in view (runTurn picks them). Never a URL. */
+const photoKeys = (c: ToolContext) => c.attachments.filter((a) => a.kind === "photo").map((a) => a.key);
 
 defineTool({
   name: "generate_room_concept",
@@ -47,7 +41,7 @@ defineTool({
       keys = from ? [from.sourceKey, ...(from.extraKeys ?? [])] : []; // concepts before plan 17 have no extraKeys
       layout ??= from?.layout ?? null;
     } else {
-      const all = await photoKeys(c);
+      const all = photoKeys(c);
       keys = (input.photoIndexes?.length ? input.photoIndexes.map((i) => all[i]).filter(Boolean) : all).slice(0, MAX_PHOTOS);
     }
     if (!keys.length) throw rule("Attach a room photo first.");
