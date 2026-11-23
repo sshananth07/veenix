@@ -239,6 +239,14 @@
       "expect": [{ "name": "create_task" }, { "name": "complete_task" }]
     },
     {
+      "id": "read-lead",
+      "kind": "should",
+      "role": "sales",
+      "messages": ["when is the site survey for Suresh Pillai, and what did we last note on him?"],
+      "expect": [{ "name": "get_lead" }],
+      "reply": "20 Nov|Nov 20|20/11|Raya"
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",

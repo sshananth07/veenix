@@ -7,6 +7,7 @@ import { executeTool } from "./tools";
 import { PendingActionModel } from "./models";
 import { LeadModel } from "../leads/lead.model";
 import { ProjectModel } from "../projects/project.model";
+import { TaskModel } from "../tasks/task.model";
 import { asOrg, newId } from "../../test/ctx";
 
 const org = newId(), user = newId();
@@ -118,5 +119,43 @@ describe("lead and project approvals", () => {
     const c = await run("propose_create_lead", lead({ name: "Mr Lee", phone: "012 999 0000", source: null, campaign: "Raya roadshow" }));
     const made = await as(() => approve(c.id, { source: "Walk-in" }));
     expect(await as(() => LeadModel.findById(made.result.leadId).lean())).toMatchObject({ source: "Walk-in", campaign: "Raya roadshow" });
+  });
+});
+
+describe("get_lead", () => {
+  const read = (leadId: unknown, over = {}) =>
+    asOrg(org, () => executeTool({ conversationId: newId(), messageId: newId(), attachments: [] }, { id: String(newId()), name: "get_lead", input: { leadId: String(leadId) } }), { userId: user, ...over });
+  const seed = () => as(async () => {
+    const activities = Array.from({ length: 12 }, (_, i) => ({ note: `Note ${i + 1}`, author: "Hafiz", createdAt: new Date(Date.UTC(2026, 10, 1 + i)) }));
+    const [l] = await LeadModel.create([{ code: `L-${String(newId()).slice(-6)}`, name: "Puan Aisyah Rahman", phone: "0129990000", source: "Referral", status: "CONTACTED", surveyAt: new Date("2026-09-16T23:30:00Z"), activities }]);
+    await TaskModel.create([
+      { title: "Send the quote", leadId: l._id, createdBy: user, assigneeId: user },
+      { title: "Done already", leadId: l._id, createdBy: user, status: "done", doneAt: new Date() },
+      { title: "Someone else's", leadId: l._id, createdBy: newId(), assigneeId: newId(), projectId: newId() },
+    ]);
+    return l;
+  });
+
+  it("reads what the lead page shows: survey day in Malaysia time, newest notes first, open tasks", async () => {
+    const l = await seed();
+    const r = await read(l._id);
+    expect(r.isError).toBe(false);
+    const got = JSON.parse(r.content);
+    expect(got).toMatchObject({ code: l.code, name: "Puan Aisyah Rahman", status: "CONTACTED", siteSurvey: "17 Sept 2026", olderNotes: 2, project: null });
+    expect(got.notes).toHaveLength(10);
+    expect(got.notes[0]).toMatchObject({ note: "Note 12", by: "Hafiz" });
+    expect(got).not.toHaveProperty("activities");
+    expect(got.openTasks.map((t: { title: string }) => t.title)).toEqual(["Send the quote", "Someone else's"]);
+  });
+
+  it("shows a scoped member only the tasks they may see", async () => {
+    const l = await seed();
+    const got = JSON.parse((await read(l._id, { role: "sales", projectScope: [] })).content);
+    expect(got.openTasks.map((t: { title: string }) => t.title)).toEqual(["Send the quote"]);
+  });
+
+  it("gives nothing to a member without lead access", async () => {
+    const l = await seed();
+    expect(await read(l._id, { role: "site_staff", projectScope: [] })).toMatchObject({ isError: true, content: "You don't have permission to do that." });
   });
 });

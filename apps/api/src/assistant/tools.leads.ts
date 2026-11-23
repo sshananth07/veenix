@@ -1,18 +1,51 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { composeAddress, CONVERT_STAGES, convertLeadInput, hasStructuredAddress, LEAD_SOURCES, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput } from "@veenix/shared";
+import { composeAddress, CONVERT_STAGES, convertLeadInput, formatDate, formatDateTime, hasStructuredAddress, LEAD_SOURCES, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { LeadModel } from "../leads/lead.model";
 import { LeadsService } from "../leads/leads.service";
 import { ProjectModel } from "../projects/project.model";
+import { TaskModel } from "../tasks/task.model";
+import { taskScope } from "../tasks/tasks.service";
 import { defineApprovalAction, type Card } from "./pending";
+import { defineTool } from "./tools";
 
 const leads = new LeadsService();
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Use an id from a tool result");
 const text = (max: number) => z.string().trim().min(1).max(max).nullable();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullable();
 const firstIssue = (e: z.ZodError, fallback: string) => rule(e.issues[0]?.message ?? fallback);
+
+// ---- Reading a lead ----
+
+const NOTES_SHOWN = 10;
+
+defineTool({
+  name: "get_lead",
+  description: "A lead's contact details, source, budget, site address, status, site survey date, who it's assigned to, its newest activity notes, its project if converted, and its open tasks. Money is in sen.",
+  input: z.strictObject({ leadId: id }),
+  permission: "lead:read",
+  level: "read",
+  run: async ({ leadId }) => {
+    const l = await leads.get(new Types.ObjectId(leadId));
+    // The member may not see every task on the lead: only the ones the Tasks board would show them.
+    const tasks = await TaskModel.find({ leadId, status: "open", ...taskScope() }).sort({ dueAt: 1 }).limit(20).select("title dueAt").lean();
+    return {
+      content: JSON.stringify({
+        id: l.id, code: l.code, name: l.name, phone: l.phone, email: l.email, source: l.source, campaign: l.campaign,
+        propertyType: l.propertyType, builtUpArea: l.builtUpArea, budgetMinSen: l.budgetMin, budgetMaxSen: l.budgetMax,
+        siteAddress: l.siteAddress, targetStart: l.targetStart, assignedTo: l.assignedTo, status: l.status,
+        // Formatted in Malaysia time: a UTC timestamp would read as the day before for early-morning dates.
+        siteSurvey: l.surveyAt ? formatDate(l.surveyAt) : null, created: formatDate(l.createdAt),
+        notes: l.activities.slice(-NOTES_SHOWN).reverse().map((a) => ({ note: a.note, by: a.author, at: formatDateTime(a.createdAt) })),
+        olderNotes: Math.max(0, l.activities.length - NOTES_SHOWN),
+        project: l.project,
+        openTasks: tasks.map((t) => ({ taskId: String(t._id), title: t.title, due: t.dueAt ? formatDateTime(t.dueAt) : null })),
+      }),
+    };
+  },
+});
 
 // ---- Creating a lead ----
 

@@ -69,7 +69,7 @@ const SEED = {
   ],
   leads: [
     { code: "L-2026-0196", name: "naveen", phone: "0111222333", source: "Other" },
-    { code: "L-2026-0194", name: "Suresh Pillai", phone: "0123334444", source: "Referral" },
+    { code: "L-2026-0194", name: "Suresh Pillai", phone: "0123334444", source: "Referral", surveyAt: new Date("2026-11-20T02:00:00Z"), activities: [{ note: "Wants the kitchen done before Raya", author: "Hafiz" }] },
   ],
   rfqs: [
     {
