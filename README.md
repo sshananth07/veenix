@@ -41,6 +41,8 @@ pnpm --filter api storage:init && pnpm --filter api db:indexes
 pnpm dev
 ```
 
+If the API logs that the `search_entries` search index is missing, search finds nothing. Run `pnpm --filter api db:indexes`, then `pnpm --filter api search:rebuild` to rebuild the entries for every organisation.
+
 The web app reads `apps/web/.env`: `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, `REDIS_URL`, `SMTP_URL`, `MAIL_FROM`, `API_URL`, `NEXT_PUBLIC_API_URL` and `SIGNUP_MODE`.
 
 - Web: http://localhost:3100 (sign up at `/signup`)

@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { can, type Role, type SearchResultDto } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { afterCommit } from "../common/tx";
@@ -19,6 +19,12 @@ export const SEARCH_INDEX_DEFINITION = {
     },
   },
 };
+
+/** Without this index $search returns no rows rather than an error, so every search silently finds nothing. */
+export async function searchIndexMissing(collection = "search_entries") {
+  const found = await mongoose.connection.collection(collection).listSearchIndexes("search_entries").toArray();
+  return found.length === 0;
+}
 
 type Entry = { kind: SearchKind; refId: Types.ObjectId; projectId: Types.ObjectId | null; title: string; subtitle: string; keywords?: string };
 
