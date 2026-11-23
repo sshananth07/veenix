@@ -209,7 +209,7 @@ export interface AssistantCardInput {
   /** A path into the action's input, e.g. "lines.0.totalSen". */
   key: string;
   label: string;
-  kind: "money" | "terms" | "address" | "date" | "choice" | "text";
+  kind: "money" | "terms" | "address" | "date" | "choice" | "text" | "number";
   /** Prefill, as typed: ringgit "300.00", date "2026-11-05", or one of options. */
   value?: string | null;
   options?: string[];

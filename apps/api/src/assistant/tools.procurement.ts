@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import {
   acceptQuoteInput, allocate, bomItemInput, formatDate, formatMoney2, formatNumber, lineTotal, PERFORMED_BY, poTermsInput, quoteInput, requestQuotesInput,
-  vendorPaymentInput, withMarkup, WORK_UNITS,
+  vendorPaymentInput, withMarkup, WORK_UNIT_GROUPS, WORK_UNITS, type AssistantCardInput,
 } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
@@ -89,61 +89,102 @@ export function normalizeUnit(raw: string): string | null {
   return Object.entries(UNIT_ALIASES).find(([u, a]) => a.includes(k) || u.replace(/ /g, "") === squashed)?.[0] ?? null;
 }
 
+// Each line carries only what the user said; the rest is null and becomes a card field, as in the app's budget item form.
 const budgetInput = z.strictObject({
   projectId: id,
   lines: z.array(z.strictObject({
-    workItemName: z.string().trim().min(1).max(120),
-    workPackage: z.string().trim().min(1).max(200),
-    qty: z.number().positive(),
-    unit: z.string().trim().min(1).max(30),
+    workItemName: z.string().trim().min(1).max(120).nullable(),
+    workPackage: z.string().trim().min(1).max(200).nullable(),
+    qty: z.number().positive().nullable(),
+    unit: z.string().trim().min(1).max(30).nullable(),
     totalSen: z.int().positive().nullable(),
     unitCostSen: z.int().positive().nullable(),
-    performedBy: z.enum(PERFORMED_BY),
+    performedBy: z.enum(PERFORMED_BY).nullable(),
   })).min(1).max(30),
 });
 type BudgetInput = z.infer<typeof budgetInput>;
+type BudgetLine = BudgetInput["lines"][number];
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const FIELD_BUDGET = 4; // past 4 required fields a card sends the user to the full form instead (EXPERIENCE.md)
+const UNIT_LABELS = WORK_UNITS.map((u) => `${WORK_UNIT_GROUPS.find((g) => g.units.some((x) => x.value === u))!.label} (${u})`);
 
-/** Units checked, quantities fixed for lump sums, and a unit cost from the stated rate or the stated total. */
+/** A line's facts so far: units checked, lump sums fixed at 1, and a unit cost from the stated rate or the stated total. */
+function lineFacts(l: BudgetLine) {
+  const unit = l.unit ? normalizeUnit(l.unit) : null;
+  const qty = unit === "lot" ? 1 : l.qty;
+  // Never split a total across lines: each line's own total becomes its own unit cost.
+  const unitCost = l.unitCostSen ?? (l.totalSen != null && qty ? Math.round(l.totalSen / qty) : null);
+  return { ...l, unit, qty, unitCost, performedBy: l.performedBy ?? "OUTSOURCED" }; // the app form's default
+}
+
+/** For apply, once the card has every field. Approval refuses a card with anything missing, so this only guards. */
 function pricedLines(input: BudgetInput) {
   return input.lines.map((l) => {
-    const unit = normalizeUnit(l.unit);
-    if (!unit) throw rule(`"${l.unit}" isn't a unit Veenix uses. Use one of: ${WORK_UNITS.join(", ")}`);
-    const qty = unit === "lot" ? 1 : l.qty;
-    // Never split a total across lines: each line's own total becomes its own unit cost.
-    const unitCost = l.unitCostSen ?? (l.totalSen != null ? Math.round(l.totalSen / qty) : null);
-    return { ...l, unit, qty, unitCost };
+    const f = lineFacts(l);
+    if (!f.workItemName || !f.workPackage || !f.unit || f.qty == null || f.unitCost == null) throw rule("Fill in every line before approving");
+    return { ...f, workItemName: f.workItemName, workPackage: f.workPackage, unit: f.unit, qty: f.qty, unitCost: f.unitCost };
   });
 }
 
 defineApprovalAction({
   name: "budget_lines",
   description:
-    "Propose budget (BOM) lines for a project. Use only figures the user stated: totalSen for a stated total, unitCostSen for a stated rate per unit, otherwise both null so the user fills the price in. Never split one total across several lines. Amounts are cost in sen; the card shows the client price after markup. workItemName is an existing work item, or a new one.",
+    "Propose budget (BOM) lines for a project. Propose with what the user said, without asking first: anything missing (work item, job name, quantity, unit, rate) is null and the card asks for it. " +
+    "Use only figures the user stated: totalSen for a stated total, unitCostSen for a stated rate per unit, otherwise both null. Never split one total across several lines. " +
+    "Amounts are cost in sen; the card shows the client price after markup. workItemName is an existing work item, or a new one the user named. unit as the user said it. performedBy null unless they said in-house or outsourced.",
   input: budgetInput,
   permission: "bom:write",
   deferred: false,
   validate: async (input) => {
     const [project, org] = await Promise.all([loadProject(input.projectId), loadOrg()]);
-    const card: Card = { title: `Add budget lines to ${project.name}`, lines: [], changes: [], missing: [], inputs: [], link: `/projects/${input.projectId}?tab=bom` };
-    pricedLines(input).forEach((l, i) => {
-      const where = project.workItems.some((w) => sameName(w.name, l.workItemName)) ? l.workItemName : `${l.workItemName} (new work item)`;
-      const label = `${i + 1}. ${l.workPackage}`;
-      const self = l.performedBy === "SELF" ? ", done in-house" : "";
-      if (l.unitCost == null) {
-        card.lines.push({ label, value: `${where}: ${formatNumber(l.qty)} ${l.unit}${self}, price needed` });
-        card.missing.push(`Price for ${l.workPackage}`);
-        card.inputs!.push({ key: `lines.${i}.totalSen`, label: `${l.workPackage}: line total`, kind: "money" });
+    const items = project.workItems.map((w) => w.name);
+    const inputs: AssistantCardInput[] = [];
+    const card: Card = { title: `Add budget lines to ${project.name}`, lines: [], changes: [], missing: [], inputs, link: `/projects/${input.projectId}?tab=bom` };
+    input.lines.forEach((l, i) => {
+      const f = lineFacts(l);
+      const name = f.workPackage ?? `Line ${i + 1}`;
+      const ask = (field: AssistantCardInput, missing = field.label) => {
+        inputs.push({ ...field, key: `lines.${i}.${field.key}` });
+        card.missing.push(missing);
+      };
+      if (!f.workItemName) {
+        ask(items.length
+          ? { key: "workItemName", label: `${name}: work item`, kind: "choice", options: items }
+          : { key: "workItemName", label: `${name}: work item`, kind: "text", hint: "e.g. Kitchen" });
+      }
+      if (!f.workPackage) ask({ key: "workPackage", label: `Line ${i + 1}: job name`, kind: "text", hint: "e.g. Kitchen cabinets" });
+      if (!f.unit) {
+        const said = l.unit ? `"${l.unit}" isn't a unit Veenix uses; ` : "";
+        ask({ key: "unit", label: `${name}: measured in`, kind: "choice", options: WORK_UNITS, optionLabels: UNIT_LABELS }, `${name}: measured in (${said}one of ${WORK_UNITS.join(", ")})`);
+      }
+      if (f.qty == null) ask({ key: "qty", label: `${name}: quantity`, kind: "number" });
+      if (f.unitCost == null && f.totalSen == null) ask({ key: "unitCostSen", label: `${name}: budget rate per ${f.unit ?? "unit"}`, kind: "money" });
+
+      const existing = f.workItemName ? project.workItems.find((w) => sameName(w.name, f.workItemName!)) : null;
+      const where = !f.workItemName ? null : existing ? existing.name : `${f.workItemName} (new work item)`;
+      const self = f.performedBy === "SELF" ? ", done in-house" : "";
+      if (where && f.unit && f.qty != null && f.unitCost != null) {
+        const cost = lineTotal(f.qty, f.unitCost);
+        const stated = f.totalSen != null && f.totalSen !== cost ? ` (stated ${formatMoney2(f.totalSen)})` : "";
+        card.lines.push({
+          label: `${i + 1}. ${name}`,
+          value: `${where}: ${formatNumber(f.qty)} ${f.unit} × ${formatMoney2(f.unitCost)} = ${formatMoney2(cost)} cost${stated}, ${formatMoney2(withMarkup(cost, org.defaultMarkupPct))} to the client (${org.defaultMarkupPct}% markup)${self}`,
+        });
         return;
       }
-      const cost = lineTotal(l.qty, l.unitCost);
-      const stated = l.totalSen != null && l.totalSen !== cost ? ` (stated ${formatMoney2(l.totalSen)})` : "";
-      card.lines.push({
-        label,
-        value: `${where}: ${formatNumber(l.qty)} ${l.unit} × ${formatMoney2(l.unitCost)} = ${formatMoney2(cost)} cost${stated}, ${formatMoney2(withMarkup(cost, org.defaultMarkupPct))} to the client (${org.defaultMarkupPct}% markup)${self}`,
-      });
+      // What the user already said, so only the gaps are typed.
+      const known = [
+        where,
+        f.qty != null && `${formatNumber(f.qty)} ${f.unit ?? l.unit ?? ""}`.trim(),
+        f.qty == null && f.unit && `in ${f.unit}`,
+        l.unitCostSen != null && `${formatMoney2(l.unitCostSen)} per ${f.unit ?? "unit"}`,
+        l.totalSen != null && `${formatMoney2(l.totalSen)} total`,
+      ].filter(Boolean);
+      card.lines.push({ label: `${i + 1}. ${name}`, value: known.length ? `${known.join(", ")}${self} (from your message)` : "To fill in" });
     });
+    // Too much for a card: it lists what's needed, and the user finishes in the app's form.
+    if (inputs.length > FIELD_BUDGET) inputs.length = 0;
     return card;
   },
   apply: async (input) => {

@@ -42,6 +42,7 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
   const valueOf = (i: AssistantCardInput) => {
     const v = (fields[i.key] ?? "").trim();
     if (i.kind === "money") return parseRinggit(v);
+    if (i.kind === "number") return /^\d+(\.\d+)?$/.test(v) && Number(v) > 0 ? Number(v) : null;
     if (i.kind === "date") return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
     if (i.kind === "choice") return i.options?.includes(v) ? v : null;
     if (i.kind === "text") return v || null;
@@ -73,6 +74,11 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
         <span className="min-w-0 flex-1">{i.label}{from(i)}</span>
         <span className="text-muted-foreground">RM</span>
         <Input className="h-8 w-32 tabular-nums" inputMode="decimal" placeholder="0.00" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
+      </label>
+    ) : i.kind === "number" ? (
+      <label key={i.key} className="flex items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1">{i.label}{from(i)}</span>
+        <Input className="h-8 w-32 tabular-nums" inputMode="decimal" placeholder="0" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
       </label>
     ) : i.kind === "date" ? (
       <label key={i.key} className="flex items-center gap-2 text-sm">
@@ -204,7 +210,7 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
           {/* Always there, quietly: the app's own form for anything the card doesn't cover. */}
           {card.link && (
             <Button asChild variant="ghost" size="sm" className="mr-auto">
-              <Link href={card.link}>{inputs.length ? "Open full form" : "Open in Veenix"}</Link>
+              <Link href={card.link}>{inputs.length || card.missing.length ? "Open full form" : "Open in Veenix"}</Link>
             </Button>
           )}
           <Button variant="outline" size="sm" disabled={pending} onClick={() => run(rejectAssistantAction)}>

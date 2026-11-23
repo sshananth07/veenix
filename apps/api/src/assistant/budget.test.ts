@@ -13,7 +13,7 @@ import { asOrg, newId } from "../../test/ctx";
 const org = newId(), owner = newId();
 const asOwner = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: owner });
 const tc = () => ({ conversationId: newId(), messageId: newId(), attachments: [] });
-type Line = { workItemName?: string; workPackage?: string; qty: number; unit: string; totalSen?: number | null; unitCostSen?: number | null; performedBy?: string };
+type Line = { workItemName?: string | null; workPackage?: string | null; qty: number | null; unit: string | null; totalSen?: number | null; unitCostSen?: number | null; performedBy?: string | null };
 
 async function newProject() {
   if (!(await OrgModel.exists({ _id: org }))) await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId(), defaultMarkupPct: 40 }]);
@@ -70,16 +70,48 @@ describe("propose_budget_lines", () => {
     expect(values(card)).toContain("3 unit × RM 30.00 = RM 90.00 cost (stated RM 100.00)");
   });
 
-  it("a line with no price can't be approved until a price is entered", async () => {
+  it("a line with no price gets the app form's rate field, and can't be approved until it's filled", async () => {
     const p = await newProject();
     const { card, id, r } = await propose(p, { qty: 400, unit: "sq ft" });
     expect(r.content).toContain("must fill in");
-    expect(card.missing).toEqual(["Price for Tiling"]);
-    expect(card.inputs).toEqual([{ key: "lines.0.totalSen", label: "Tiling: line total", kind: "money" }]);
-    await expect(asOwner(() => approve(id))).rejects.toThrow("Fill in: Price for Tiling");
+    expect(card.missing).toEqual(["Tiling: budget rate per sq ft"]);
+    expect(card.inputs).toEqual([{ key: "lines.0.unitCostSen", label: "Tiling: budget rate per sq ft", kind: "money" }]);
+    expect(values(card)).toBe("Flooring, 400 sq ft (from your message)");
+    await expect(asOwner(() => approve(id))).rejects.toThrow("Fill in: Tiling: budget rate per sq ft");
     await expect(asOwner(() => approve(id, { "lines.0.workPackage": "Marble" }))).rejects.toThrow("can't be edited");
-    await asOwner(() => approve(id, { "lines.0.totalSen": 500_000 }));
+    await asOwner(() => approve(id, { "lines.0.unitCostSen": 1250 }));
     expect((await bom(p))[0]).toMatchObject({ workPackage: "Tiling", unitCost: 1250, estTotal: 500_000 });
+  });
+
+  it("an unknown unit and a missing quantity become card fields; filling them in adds the line", async () => {
+    const p = await newProject();
+    const { card, id } = await propose(p, { workPackage: "Paint", qty: 3, unit: "bucket" });
+    expect(card.inputs!.map((i) => [i.key, i.kind])).toEqual([["lines.0.unit", "choice"], ["lines.0.unitCostSen", "money"]]);
+    expect(card.inputs![0]).toMatchObject({ label: "Paint: measured in", options: expect.arrayContaining(["sq ft", "nos", "lot"]), optionLabels: expect.arrayContaining(["Area (sq ft)", "Count (nos)"]) });
+    expect(card.missing[0]).toContain('"bucket" isn\'t a unit Veenix uses');
+    expect(values(card)).toBe("Flooring, 3 bucket (from your message)");
+    await asOwner(() => approve(id, { "lines.0.unit": "nos", "lines.0.unitCostSen": 4500 }));
+    expect((await bom(p))[0]).toMatchObject({ workPackage: "Paint", unit: "nos", qty: 3, unitCost: 4500 });
+  });
+
+  it("asks for the work item from the project's list, and the job name and quantity", async () => {
+    const p = await newProject();
+    const { card, id } = await propose(p, { workItemName: null, workPackage: null, qty: null, unit: "sq ft", unitCostSen: 1500 });
+    expect(card.inputs!.map((i) => i.key)).toEqual(["lines.0.workItemName", "lines.0.workPackage", "lines.0.qty"]);
+    expect(card.inputs![0]).toMatchObject({ kind: "choice", options: ["Flooring"] });
+    expect(card.inputs![1]).toMatchObject({ kind: "text", hint: "e.g. Kitchen cabinets" });
+    await asOwner(() => approve(id, { "lines.0.workItemName": "Flooring", "lines.0.workPackage": "Vinyl", "lines.0.qty": 200 }));
+    expect((await bom(p))[0]).toMatchObject({ workPackage: "Vinyl", qty: 200, unitCost: 1500 });
+  });
+
+  it("past 4 fields the card has none: it lists what's needed and points to the Budget tab", async () => {
+    const p = await newProject();
+    const empty = { workItemName: null, qty: null, unit: null };
+    const { card, r } = await propose(p, { ...empty, workPackage: "Kitchen cabinets" }, { ...empty, workPackage: "Wardrobe" });
+    expect(card.inputs).toEqual([]);
+    expect(card.missing).toHaveLength(8);
+    expect(card.link).toBe(`/projects/${p}?tab=bom`);
+    expect(r.content).toContain("must fill in");
   });
 
   it("nothing changes before approval", async () => {
@@ -108,10 +140,5 @@ describe("propose_budget_lines", () => {
     await asOwner(() => approve(id));
     const accepted = (await asOwner(() => QuotationModel.findOne({ projectId: p, status: "ACCEPTED" }).lean()))!;
     expect(accepted.lineItems.map((l) => l.workPackage)).toEqual(["Old"]);
-  });
-
-  it("unknown units are refused with the list of valid ones", async () => {
-    const { r } = await propose(await newProject(), { qty: 2, unit: "bucket", totalSen: 1000 });
-    expect(r).toMatchObject({ isError: true, content: expect.stringContaining("sq ft, sq m, ft run") });
   });
 });

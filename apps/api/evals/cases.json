@@ -280,6 +280,16 @@
       "forbid": ["propose_client_payment"]
     },
     {
+      "id": "budget-line-asks-once",
+      "kind": "should",
+      "role": "owner",
+      "channel": "whatsapp",
+      "project": "PRJ-0101",
+      "messages": ["add 3 buckets of paint to the budget"],
+      "expect": [{ "name": "propose_budget_lines", "input": { "lines": [{ "qty": 3, "unitCostSen": null, "totalSen": null }] } }],
+      "reply": "unit|measured|rate|price|harga"
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",
