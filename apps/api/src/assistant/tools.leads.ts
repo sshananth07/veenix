@@ -2,11 +2,13 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { composeAddress, CONVERT_STAGES, convertLeadInput, formatDate, formatDateTime, hasStructuredAddress, LEAD_SOURCES, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROPERTY_TYPES, type AssistantCardInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
+import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { LeadModel } from "../leads/lead.model";
 import { LeadsService } from "../leads/leads.service";
 import { ProjectModel } from "../projects/project.model";
 import { TaskModel } from "../tasks/task.model";
+import { UserModel } from "../users/user.model";
 import { taskScope } from "../tasks/tasks.service";
 import { defineApprovalAction, type Card } from "./pending";
 import { defineTool } from "./tools";
@@ -44,6 +46,25 @@ defineTool({
         openTasks: tasks.map((t) => ({ taskId: String(t._id), title: t.title, due: t.dueAt ? formatDateTime(t.dueAt) : null })),
       }),
     };
+  },
+});
+
+defineTool({
+  name: "add_lead_note",
+  description: "Add a note to a lead's activity, such as what the client said or asked for. It's saved under the user's name. Write the note as the user said it.",
+  input: z.strictObject({ leadId: id, note: z.string().trim().min(1).max(4000) }),
+  permission: "lead:write",
+  level: "apply",
+  run: async ({ leadId, note }) => {
+    const lead = await LeadModel.findById(leadId).select("name code").lean();
+    if (!lead) throw notFound("Lead");
+    const me = await UserModel.findById(ctx().userId).select("name").lean();
+    const { activityId } = await leads.addActivity(lead._id, { note, author: me?.name || "VeenBot" });
+    return { content: `Added a note to ${lead.name} (${lead.code}).`, undo: { leadId, activityId } };
+  },
+  undo: async (data) => {
+    const { leadId, activityId } = data as { leadId: string; activityId: string };
+    if (!(await leads.removeActivity(new Types.ObjectId(leadId), new Types.ObjectId(activityId)))) throw rule("This has changed since. Open it in Veenix.");
   },
 });
 

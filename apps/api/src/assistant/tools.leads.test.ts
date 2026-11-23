@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { composeAddress, convertLeadInput, type AssistantCardInput } from "@veenix/shared";
 import { Types } from "mongoose";
 import "./tools.leads";
-import { approve, type Card } from "./pending";
+import { approve, undoToolCall, type Card } from "./pending";
 import { executeTool } from "./tools";
-import { PendingActionModel } from "./models";
+import { AssistantToolCallModel, PendingActionModel } from "./models";
 import { LeadModel } from "../leads/lead.model";
 import { ProjectModel } from "../projects/project.model";
 import { TaskModel } from "../tasks/task.model";
+import { UserModel } from "../users/user.model";
 import { asOrg, newId } from "../../test/ctx";
 
 const org = newId(), user = newId();
@@ -157,5 +158,41 @@ describe("get_lead", () => {
   it("gives nothing to a member without lead access", async () => {
     const l = await seed();
     expect(await read(l._id, { role: "site_staff", projectScope: [] })).toMatchObject({ isError: true, content: "You don't have permission to do that." });
+  });
+});
+
+describe("add_lead_note", () => {
+  const note = (leadId: unknown, text: string, over = {}) =>
+    asOrg(org, () => executeTool({ conversationId: newId(), messageId: newId(), attachments: [] }, { id: String(newId()), name: "add_lead_note", input: { leadId: String(leadId), note: text } }), { userId: user, ...over });
+  const newLead = () => as(async () => (await LeadModel.create([{ code: `L-${String(newId()).slice(-6)}`, name: "Tan Siew Kim", phone: "0128887777", activities: [{ note: "Lead created", author: "System" }] }]))[0]);
+  const lastCall = () => as(async () => (await AssistantToolCallModel.findOne({ toolName: "add_lead_note" }).sort({ _id: -1 }).lean())!);
+  const notes = async (id: unknown) => (await as(() => LeadModel.findById(id).lean()))!.activities.map((a) => a.note);
+
+  it("adds the note under the user's name, and undo takes back only that note", async () => {
+    await UserModel.updateOne({ _id: user }, { $set: { name: "Hafiz", authSubject: `t-${user}`, email: `${user}@test.my` } }, { upsert: true });
+    const l = await newLead();
+    const r = await note(l._id, "Wants the quote by Friday");
+    expect(r).toMatchObject({ isError: false, content: `Added a note to Tan Siew Kim (${l.code}).` });
+    const saved = (await as(() => LeadModel.findById(l._id).lean()))!.activities.at(-1)!;
+    expect(saved).toMatchObject({ note: "Wants the quote by Friday", author: "Hafiz", authorId: user });
+
+    const first = await lastCall();
+    await note(l._id, "Prefers WhatsApp");
+    await as(() => undoToolCall(first._id));
+    expect(await notes(l._id)).toEqual(["Lead created", "Prefers WhatsApp"]);
+  });
+
+  it("says so when the note is already gone", async () => {
+    const l = await newLead();
+    await note(l._id, "Call back after 5");
+    const call = await lastCall();
+    await as(() => LeadModel.updateOne({ _id: l._id }, { $pull: { activities: { note: "Call back after 5" } } }));
+    await expect(as(() => undoToolCall(call._id))).rejects.toThrow("This has changed since");
+  });
+
+  it("needs lead access", async () => {
+    const l = await newLead();
+    expect(await note(l._id, "x", { role: "site_staff", projectScope: [] })).toMatchObject({ isError: true });
+    expect(await notes(l._id)).toEqual(["Lead created"]);
   });
 });

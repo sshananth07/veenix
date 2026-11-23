@@ -247,6 +247,14 @@
       "reply": "20 Nov|Nov 20|20/11|Raya"
     },
     {
+      "id": "lead-note",
+      "kind": "should",
+      "role": "sales",
+      "messages": ["note on Suresh Pillai: wants the quote by Friday"],
+      "expect": [{ "name": "add_lead_note" }],
+      "forbid": ["propose_create_lead", "create_task"]
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",

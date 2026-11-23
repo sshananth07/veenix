@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import { composeAddress, hasStructuredAddress, type ConvertLeadInput, type LeadDetailDto, type LeadDto, type LeadInput, type LeadListDto, type LeadStatus } from "@veenix/shared";
-import { currentUser } from "../common/context";
+import { ctx, currentUser } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
 import { contains } from "../common/regex";
@@ -90,10 +90,25 @@ export class LeadsService {
   }
 
   async addActivity(id: Types.ObjectId, input: { note: string; author: string | null }) {
-    const u = currentUser();
-    const r = await LeadModel.updateOne({ _id: id }, { $push: { activities: { note: input.note, author: input.author ?? u.name, authorId: u.id } } });
+    // VeenBot has no signed-in session, so it passes the member's name; the id always comes from the request context.
+    const author = input.author ?? currentUser().name;
+    const activityId = new Types.ObjectId();
+    const r = await LeadModel.updateOne({ _id: id }, { $push: { activities: { _id: activityId, note: input.note, author, authorId: ctx().userId } } });
     if (r.matchedCount === 0) throw notFound("Lead");
     changed({ kind: "lead", id: String(id) });
+    return { activityId: String(activityId) };
+  }
+
+  /** Takes back one note, e.g. when VeenBot's change is undone. False when it's already gone. */
+  async removeActivity(id: Types.ObjectId, activityId: Types.ObjectId) {
+    // Matched on the note itself: the lead's updatedAt makes every $pull count as a modification.
+    const r = await LeadModel.updateOne({ _id: id, "activities._id": activityId }, { $pull: { activities: { _id: activityId } } });
+    if (r.matchedCount === 0) {
+      if (!(await LeadModel.exists({ _id: id }))) throw notFound("Lead");
+      return false;
+    }
+    changed({ kind: "lead", id: String(id) });
+    return true;
   }
 
   async convert(id: Types.ObjectId, input: ConvertLeadInput) {
