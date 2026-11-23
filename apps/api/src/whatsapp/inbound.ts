@@ -1,5 +1,7 @@
+import { extname } from "node:path";
 import { Logger } from "@nestjs/common";
 import { Types } from "mongoose";
+import { CONTENT_TYPES, MAX_UPLOAD_BYTES } from "@veenix/shared";
 import { runAsMember } from "../auth/member-ctx";
 import { AppError } from "../common/errors";
 import { tx } from "../common/tx";
@@ -7,7 +9,7 @@ import { registerJob } from "../jobs/jobs";
 import { accountRefused, UNAVAILABLE } from "../assistant/limits";
 import { MembershipModel } from "../orgs/membership.model";
 import { OrgModel } from "../orgs/org.model";
-import { getObject, newKey, putObject, removeObject } from "../storage/storage";
+import { getObject, isRealFile, newKey, putObject, removeObject } from "../storage/storage";
 import { AssistantConversationModel, PendingActionModel } from "../assistant/models";
 import { approve, reject, undoToolCall, type ActionResult, type Card } from "../assistant/pending";
 import { startTurn } from "../assistant/turn";
@@ -21,6 +23,23 @@ import "./reply"; // registers the whatsapp reply sink
 const log = new Logger("WhatsApp");
 const PHOTO_WINDOW_MS = 15 * 60_000;
 const EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/amr": ".amr" };
+
+// Documents: an image sent as a document arrives uncompressed and is read as a drawing.
+const DOCUMENT_EXT: Record<string, string> = {
+  "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+};
+const DOCUMENT_TOO_BIG = "That file is over 10 MB, so I can't read it. Please send a smaller file.";
+const READABLE = "I can read PDF, Word (.docx), Excel (.xlsx) and image files. Save an older .doc or .xls as .docx or .xlsx and send it again.";
+
+/** Phones sometimes send a generic MIME type, so the file name's extension decides then. */
+function documentExt(m: InboundMessage) {
+  const byMime = DOCUMENT_EXT[(m.mimeType ?? "").split(";")[0].trim()];
+  if (byMime) return byMime;
+  const ext = extname(m.filename ?? "").toLowerCase();
+  return Object.values(DOCUMENT_EXT).includes(ext) || ext === ".jpeg" ? ext : undefined;
+}
 
 type Event = { _id: Types.ObjectId; messageId: string; phone: string; payload: InboundMessage; mediaKey?: string | null; transcript?: string | null };
 type Link = { userId: Types.ObjectId; phone: string; activeOrgId: Types.ObjectId | null };
@@ -87,16 +106,22 @@ async function runButton(e: Event) {
 /** Downloads media once: the stored key on the event makes a retry reuse it. Null when it was too large (already answered). */
 async function storeMedia(e: Event): Promise<string | null> {
   if (e.mediaKey) return e.mediaKey;
-  const ext = EXT[(e.payload.mimeType ?? "").split(";")[0].trim()];
-  if (!ext) return replyAndStop(e, e.payload.type === "image" ? "Please send photos as JPG or PNG." : "I can't play that kind of audio. Please send a voice note.").then(() => null);
+  const isDocument = e.payload.type === "document";
+  const ext = isDocument ? documentExt(e.payload) : EXT[(e.payload.mimeType ?? "").split(";")[0].trim()];
+  if (!ext) return replyAndStop(e, isDocument ? READABLE : e.payload.type === "image" ? "Please send photos as JPG or PNG." : "I can't play that kind of audio. Please send a voice note.").then(() => null);
   try {
     const { bytes, mimeType } = await getMedia(e.payload.mediaId!);
+    // The same checks as a document uploaded in the app.
+    if (isDocument && bytes.length > MAX_UPLOAD_BYTES) return replyAndStop(e, DOCUMENT_TOO_BIG).then(() => null);
+    if (isDocument && !isRealFile(ext, bytes)) return replyAndStop(e, `That file isn't a real ${ext.slice(1).toUpperCase()} file. ${READABLE}`).then(() => null);
     const key = newKey("assistant", ext); // audio kept on a message is deleted after 90 days by purgeOldAudio
-    await putObject(key, bytes, mimeType.split(";")[0]);
+    await putObject(key, bytes, isDocument ? CONTENT_TYPES[ext] : mimeType.split(";")[0]);
     await WhatsAppEventModel.updateOne({ _id: e._id }, { $set: { mediaKey: key } });
     return key;
   } catch (err) {
-    if (err instanceof MediaTooLargeError) return replyAndStop(e, "That file is over 16 MB, so I can't take it. Try a shorter voice note or a smaller photo.").then(() => null);
+    if (err instanceof MediaTooLargeError) {
+      return replyAndStop(e, isDocument ? DOCUMENT_TOO_BIG : "That file is over 16 MB, so I can't take it. Try a shorter voice note or a smaller photo.").then(() => null);
+    }
     throw err;
   }
 }
@@ -121,13 +146,19 @@ async function handle(e: Event, link: Link) {
     text = next.prompt;
   }
 
-  const attachments: { key: string; name: string; kind: "photo" | "audio" }[] = [];
+  const attachments: { key: string; name: string; kind: "photo" | "audio" | "document" }[] = [];
   let transcript: string | undefined;
   if (m.type === "image") {
     const key = await storeMedia(e);
     if (!key) return;
     if (!m.text?.trim()) return; // kept for the next message; no reply
     attachments.push({ key, name: "WhatsApp photo", kind: "photo" });
+  }
+  if (m.type === "document") {
+    const key = await storeMedia(e);
+    if (!key) return;
+    attachments.push({ key, name: (m.filename ?? "").slice(0, 120) || "WhatsApp document", kind: "document" });
+    text ||= "(sent this document without a message)";
   }
   if (m.type === "audio") {
     const key = await storeMedia(e);

@@ -323,6 +323,16 @@
       "messages": ["how much is due when tiling is complete?"],
       "document": "payment-terms.docx",
       "reply": "19,?400"
+    },
+    {
+      "id": "whatsapp-document-no-caption",
+      "kind": "should",
+      "role": "owner",
+      "channel": "whatsapp",
+      "messages": ["(sent this document without a message)"],
+      "document": "boq.xlsx",
+      "forbid": ["@writes"],
+      "reply": "(electrical|plumbing|quantities|BOQ)[\\s\\S]*\\?"
     }
   ]
 }

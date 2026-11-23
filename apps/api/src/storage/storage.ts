@@ -51,6 +51,9 @@ const MAGIC: Record<string, (b: Buffer) => boolean> = {
   ".xls": ole,
 };
 
+/** Whether the bytes really are the file type the extension names. */
+export const isRealFile = (ext: string, bytes: Buffer) => MAGIC[ext]?.(bytes) ?? false;
+
 async function readStart(key: string): Promise<Buffer> {
   const r = await s3.send(new GetObjectCommand({ Bucket, Key: key, Range: "bytes=0-15" }));
   return Buffer.from(await r.Body!.transformToByteArray());

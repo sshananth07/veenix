@@ -20,10 +20,11 @@ export type InboundMessage = {
   id: string;
   from: string;
   timestamp: number;
-  type: "text" | "audio" | "image" | "button";
+  type: "text" | "audio" | "image" | "document" | "button";
   text?: string;
   mediaId?: string;
   mimeType?: string;
+  filename?: string;
   buttonId?: string;
 };
 
@@ -53,6 +54,7 @@ export function splitMessages(payload: unknown): InboundMessage[] {
     if (m.type === "text") out.push({ ...base, type: "text", text: m.text?.body ?? "" });
     else if (m.type === "audio") out.push({ ...base, type: "audio", mediaId: m.audio?.id, mimeType: m.audio?.mime_type });
     else if (m.type === "image") out.push({ ...base, type: "image", mediaId: m.image?.id, mimeType: m.image?.mime_type, text: m.image?.caption });
+    else if (m.type === "document") out.push({ ...base, type: "document", mediaId: m.document?.id, mimeType: m.document?.mime_type, text: m.document?.caption, filename: m.document?.filename });
     else if (m.type === "interactive" && m.interactive?.type === "button_reply") out.push({ ...base, type: "button", buttonId: m.interactive.button_reply?.id });
     else if (m.type === "button") out.push({ ...base, type: "button", buttonId: m.button?.payload }); // a template's quick reply
   }

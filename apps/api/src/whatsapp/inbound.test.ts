@@ -71,6 +71,7 @@ const wamid = () => `wamid.${randomUUID()}`;
 const text = (from: string, body: string) => ({ from, id: wamid(), timestamp: "1730000000", type: "text", text: { body } });
 const voice = (from: string) => ({ from, id: wamid(), timestamp: "1730000000", type: "audio", audio: { id: `MEDIA-${randomUUID()}`, mime_type: "audio/ogg; codecs=opus", voice: true } });
 const photo = (from: string, caption?: string) => ({ from, id: wamid(), timestamp: "1730000000", type: "image", image: { id: `MEDIA-${randomUUID()}`, mime_type: "image/jpeg", caption } });
+const doc = (from: string, mime: string, filename: string, caption?: string) => ({ from, id: wamid(), timestamp: "1730000000", type: "document", document: { id: `MEDIA-${randomUUID()}`, mime_type: mime, filename, caption } });
 const tap = (from: string, buttonId: string) => ({ from, id: wamid(), timestamp: "1730000000", type: "interactive", interactive: { type: "button_reply", button_reply: { id: buttonId, title: "x" } } });
 const payload = (m: object) => ({ object: "whatsapp_business_account", entry: [{ id: "W", changes: [{ field: "messages", value: { metadata: { phone_number_id: "PNID" }, messages: [m] } }] }] });
 
@@ -188,6 +189,50 @@ describe("WhatsApp inbound", () => {
     expect(getMedia).toHaveBeenCalledOnce();
     expect(sentTo(ALICE)).toEqual([expect.stringContaining("over 16 MB")]);
     expect(llm).not.toHaveBeenCalled();
+  });
+
+  describe("documents", () => {
+    const PDF = Buffer.from("%PDF-1.4 Kim Tiles quote RM 12,345.67");
+    const lastUser = () => asOwner(() => AssistantMessageModel.findOne({ role: "user" }).sort({ _id: -1 }).lean());
+
+    it("a captioned PDF goes to the model as a file, named as sent", async () => {
+      vi.mocked(getMedia).mockResolvedValueOnce({ bytes: PDF, mimeType: "application/pdf" });
+      llm.mockResolvedValueOnce(resp([say("The total is RM 12,345.67.")]));
+      await deliver(doc(CAROL, "application/pdf", "Kim Tiles Q-0915.pdf", "is this within budget?"));
+      expect((await lastUser())).toMatchObject({ text: "is this within budget?", attachments: [{ name: "Kim Tiles Q-0915.pdf", kind: "document" }] });
+      expect(JSON.stringify(llm.mock.calls[0][0].input)).toContain('"type":"input_file"');
+      expect(sentTo(CAROL).at(-1)).toContain("RM 12,345.67");
+    });
+
+    it("a document without a caption still gets a reply; a generic MIME type falls back to the file name", async () => {
+      vi.mocked(getMedia).mockResolvedValueOnce({ bytes: Buffer.from([0x50, 0x4b, 0x03, 0x04, 1]), mimeType: "application/octet-stream" });
+      llm.mockResolvedValueOnce(resp([say("This is a BOQ. What do you want to know?")]));
+      await deliver(doc(CAROL, "application/octet-stream", "BOQ.xlsx"));
+      expect(await lastUser()).toMatchObject({ text: "(sent this document without a message)", attachments: [{ name: "BOQ.xlsx", kind: "document" }] });
+      expect(llm).toHaveBeenCalledOnce();
+    });
+
+    it("an image sent as a document is read as a drawing, at high detail", async () => {
+      vi.mocked(getMedia).mockResolvedValueOnce({ bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), mimeType: "image/png" });
+      llm.mockResolvedValueOnce(resp([say("The kitchen is 3.2 m wide.")]));
+      await deliver(doc(CAROL, "image/png", "floor plan.png", "how wide is the kitchen?"));
+      expect(JSON.stringify(llm.mock.calls[0][0].input)).toContain('"detail":"high"');
+    });
+
+    it("unreadable, fake and oversize files get a plain reply and no LLM call", async () => {
+      await deliver(doc(CAROL, "application/msword", "contract.doc", "read this"));
+      expect(getMedia).not.toHaveBeenCalled();
+      vi.mocked(getMedia).mockResolvedValueOnce({ bytes: Buffer.from("MZ not a pdf"), mimeType: "application/pdf" });
+      await deliver(doc(CAROL, "application/pdf", "quote.pdf", "read this"));
+      vi.mocked(getMedia).mockResolvedValueOnce({ bytes: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]), mimeType: "application/pdf" });
+      await deliver(doc(CAROL, "application/pdf", "huge.pdf", "read this"));
+      expect(llm).not.toHaveBeenCalled();
+      expect(sentTo(CAROL)).toEqual([
+        expect.stringContaining("I can read PDF, Word (.docx), Excel (.xlsx) and image files"),
+        expect.stringMatching(/^That file isn't a real PDF file\./),
+        "That file is over 10 MB, so I can't read it. Please send a smaller file.",
+      ]);
+    });
   });
 
   it("Approve taps apply without the LLM; a stranger's button ID is refused", async () => {
