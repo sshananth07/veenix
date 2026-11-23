@@ -32,12 +32,22 @@ export const taskPatchInput = z.strictObject({
 });
 export type TaskPatchInput = z.infer<typeof taskPatchInput>;
 
+const pageRecord = z.strictObject({ kind: z.enum(["lead", "project", "vendor", "quotation", "po", "invoice"]), id: objectId });
+/** Where the user is when they send a message: ids only, resolved on the server within their access. */
+export const assistantPageInput = z.strictObject({
+  path: z.string().max(200).regex(/^\/[\w\-/]*$/, "A path like /leads"),
+  record: pageRecord.nullable().default(null), // the record a detail page shows
+  rows: z.array(pageRecord).max(20).default([]), // a list's rows, top to bottom
+});
+export type AssistantPageInput = z.infer<typeof assistantPageInput>;
+
 export const assistantMessageInput = z.strictObject({
   /** null starts a new chat, linked to projectId when sent from a project. */
   conversationId: objectId.nullable().default(null),
   projectId: objectId.nullable().default(null),
   text: z.string().trim().min(1, "Type a message").max(4000),
   photos: z.array(uploadRef).max(5, "Send up to 5 photos at a time").default([]),
+  page: assistantPageInput.nullable().default(null),
 });
 export type AssistantMessageInput = z.infer<typeof assistantMessageInput>;
 

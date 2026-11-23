@@ -1,5 +1,5 @@
 import { Types, type Model } from "mongoose";
-import { can, type Permission, type Role, type SearchResultDto } from "@veenix/shared";
+import { can, type AssistantPageInput, type Permission, type Role, type SearchResultDto } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { InvoiceModel } from "../billing/invoice.model";
 import { LeadModel } from "../leads/lead.model";
@@ -65,18 +65,37 @@ export async function touch(conversationId: Types.ObjectId, refs: Ref[]) {
 }
 
 /** For the turn's context message: the remembered records this member can see now, most recent first. */
-export async function workingSetText(conversation: { workingSet?: { kind: string; id: Types.ObjectId; usedAt: Date }[] }): Promise<string | null> {
+/**
+ * "kind label, id …" for each record the member may see now, in the order given. The rest are dropped, saying nothing
+ * about them: a project outside their scope isn't found, a lead needs lead:read. The ids may come from the browser.
+ */
+export async function describeRefs(refs: { kind: string; id: Types.ObjectId | string }[]): Promise<string[]> {
   const role = ctx().role as Role;
-  const live = (conversation.workingSet ?? []).filter((r) => r.usedAt.getTime() > Date.now() - IDLE_MS && r.kind in KINDS && can(role, KINDS[r.kind as Kind].permission));
-  if (!live.length) return null;
-  const byKind = new Map<Kind, Types.ObjectId[]>();
-  for (const r of live) byKind.set(r.kind as Kind, [...(byKind.get(r.kind as Kind) ?? []), r.id]);
+  const visible = refs.filter((r) => r.kind in KINDS && can(role, KINDS[r.kind as Kind].permission) && isId(String(r.id)));
+  const byKind = new Map<Kind, string[]>();
+  for (const r of visible) byKind.set(r.kind as Kind, [...(byKind.get(r.kind as Kind) ?? []), String(r.id)]);
   const labels = new Map<string, string>();
   for (const [kind, ids] of byKind) {
     const k = KINDS[kind];
     // Names are typed by users and this goes in a developer message: one line, short, so a name can't pose as an instruction block.
     for (const d of await k.model.find({ _id: { $in: ids } }).select(k.select).lean()) labels.set(`${kind}:${d._id}`, k.label(d).replace(/\s+/g, " ").slice(0, 80));
   }
-  const lines = live.flatMap((r) => (labels.has(`${r.kind}:${r.id}`) ? [`- ${r.kind} ${labels.get(`${r.kind}:${r.id}`)}, id ${r.id}`] : []));
-  return lines.length ? ["Records from this conversation, most recent first. \"That lead\" or \"it\" usually means the latest one of that kind:", ...lines].join("\n") : null;
+  return visible.flatMap((r) => (labels.has(`${r.kind}:${r.id}`) ? [`${r.kind} ${labels.get(`${r.kind}:${r.id}`)}, id ${r.id}`] : []));
+}
+
+export async function workingSetText(conversation: { workingSet?: { kind: string; id: Types.ObjectId; usedAt: Date }[] }): Promise<string | null> {
+  const lines = await describeRefs((conversation.workingSet ?? []).filter((r) => r.usedAt.getTime() > Date.now() - IDLE_MS));
+  return lines.length ? ["Records from this conversation, most recent first. \"That lead\" or \"it\" usually means the latest one of that kind:", ...lines.map((l) => `- ${l}`)].join("\n") : null;
+}
+
+/** What the user is looking at, for the turn's context message. "This" means the record on screen. */
+export async function pageText(page: AssistantPageInput | null | undefined): Promise<string | null> {
+  if (!page) return null;
+  const [record] = page.record ? await describeRefs([page.record]) : [];
+  const rows = await describeRefs(page.rows);
+  return [
+    `They're on the page ${page.path} in Veenix.`,
+    ...(record ? [`On screen: ${record}. "This" or "it" means this record unless they name another.`] : []),
+    ...(rows.length ? ["The list on screen, top to bottom (\"the second one\" counts from the top):", ...rows.map((r, i) => `${i + 1}. ${r}`)] : []),
+  ].join("\n");
 }

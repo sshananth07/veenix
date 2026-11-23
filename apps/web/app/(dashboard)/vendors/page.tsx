@@ -60,7 +60,7 @@ export default async function VendorsPage(props: { searchParams: Promise<Search>
                 {vendors.map((v) => {
                   const activePOs = v.purchaseOrders.filter((po) => po.status !== "PAID").length;
                   return (
-                    <tr key={v.id} className="transition-colors hover:bg-muted/30">
+                    <tr key={v.id} data-record={`vendor:${v.id}`} className="transition-colors hover:bg-muted/30">
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">

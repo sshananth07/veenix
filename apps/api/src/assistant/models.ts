@@ -41,6 +41,7 @@ const messageSchema = new Schema(
     transcript: { type: String, default: null },
     attachments: { type: [attachmentSchema], default: [] },
     sourceEventId: { type: String, default: null },
+    page: { type: Mixed, default: null }, // for "user": the app page it was sent from (AssistantPageInput), ids only
     turnOf: { type: ObjectId, default: null }, // the user message this belongs to
     stop: { type: String, default: null }, // for "assistant": why the response ended ("completed", "incomplete:max_output_tokens", "refusal")
   },

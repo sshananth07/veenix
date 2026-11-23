@@ -4,6 +4,8 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
+import type { AssistantPageInput } from "@veenix/shared";
+import type { RequestContext } from "../common/context";
 import "./tools.project";
 import { createMessage } from "./llm";
 import { runTurn } from "./turn";
@@ -18,7 +20,7 @@ vi.mock("./llm", () => ({ createMessage: vi.fn() }));
 const llm = vi.mocked(createMessage);
 
 const org = newId(), user = newId();
-const as = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: user });
+const as = <T>(fn: () => Promise<T>, over: Partial<RequestContext> = {}) => asOrg(org, fn, { userId: user, ...over });
 
 const usage = { input_tokens: 100, output_tokens: 10, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 110 };
 const say = (text: string) => ({ type: "message", id: "msg", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] });
@@ -29,18 +31,19 @@ const call = (name: string, args: object) => {
 const resp = (output: object[]) => ({ id: "r", status: "completed", output, output_text: "", usage }) as never;
 
 /** A chat. Each message's model replies are scripted in order; it returns that message's tool results and context message. */
-async function chat(channel: "app" | "whatsapp" = "app") {
+async function chat(channel: "app" | "whatsapp" = "app", over: Partial<RequestContext> = {}) {
   const [conv] = await as(() => AssistantConversationModel.create([{ userId: user, channel }]));
-  return (text: string, ...replies: object[][]) => {
+  return (said: string | { text: string; page: AssistantPageInput }, ...replies: object[][]) => {
+    const { text, page } = typeof said === "string" ? { text: said, page: null } : said;
     for (const r of replies) llm.mockResolvedValueOnce(resp(r));
     return as(async () => {
-      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text }]);
+      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text, page }]);
       await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
       await runTurn(conv._id, m._id);
       const calls = (await AssistantToolCallModel.find({ conversationId: conv._id, messageId: m._id }).sort({ _id: 1 }).lean()).map((c) => ({ tool: c.toolName, result: c.result, isError: c.isError }));
       const context = (await AssistantMessageModel.findOne({ turnOf: m._id, role: "context" }).lean())!.text;
       return { calls, context };
-    });
+    }, over);
   };
 }
 const turn = async (text: string, ...replies: object[][]) => (await (await chat())(text, ...replies)).calls;
@@ -52,8 +55,12 @@ beforeAll(async () => {
     await LeadModel.create([
       { code: "L-2026-0196", name: "naveen", phone: "0111222333", source: "Other" },
       { code: "L-2026-0194", name: "Suresh Pillai", phone: "0123334444", source: "Referral" },
+      { code: "L-2026-0190", name: "Ismail Bakar", phone: "0125556666", source: "Walk-in" },
     ]);
-    await ProjectModel.create([{ _id: new Types.ObjectId(), code: "PRJ-2026-0008", name: "aisyah jalan rawang project", clientName: "Aisyah", stage: "COMPLETED" }]);
+    await ProjectModel.create([
+      { _id: new Types.ObjectId(), code: "PRJ-2026-0008", name: "aisyah jalan rawang project", clientName: "Aisyah", stage: "COMPLETED" },
+      { _id: new Types.ObjectId(), code: "PRJ-2026-045", name: "Devi Residence, Kitchen and Hall Renovation", clientName: "Devi", stage: "QUOTING" },
+    ]);
     await reindexOrg();
   });
   const end = Date.now() + 60_000; // Atlas Search sees new entries about a second after they're written
@@ -80,6 +87,37 @@ describe("conversation set", () => {
     const { context } = await send("convert that lead into a project", [say("Which name?")]);
     const suresh = await as(() => LeadModel.findOne({ code: "L-2026-0194" }).lean());
     expect(context).toContain(`lead Suresh Pillai (L-2026-0194), id ${suresh!._id}`);
+  });
+
+  describe("page context (CAP-3)", () => {
+    const lead = (code: string) => as(async () => (await LeadModel.findOne({ code }).lean())!);
+    const project = (code: string) => as(async () => (await ProjectModel.findOne({ code }).lean())!);
+
+    it("make this a project, on a lead's page → that lead is the subject; moving to a project changes it", async () => {
+      const ismail = await lead("L-2026-0190"), devi = await project("PRJ-2026-045");
+      const send = await chat();
+      const first = await send({ text: "make this a project", page: { path: `/leads/${ismail._id}`, record: { kind: "lead", id: String(ismail._id) }, rows: [] } }, [say("Sure.")]);
+      expect(first.context).toContain(`On screen: lead Ismail Bakar (L-2026-0190), id ${ismail._id}.`);
+      const next = await send({ text: "what stage is this in?", page: { path: `/projects/${devi._id}`, record: { kind: "project", id: String(devi._id) }, rows: [] } }, [say("Quoting.")]);
+      expect(next.context).toContain(`On screen: project Devi Residence, Kitchen and Hall Renovation (PRJ-2026-045), id ${devi._id}.`);
+      expect(next.context).not.toContain("On screen: lead");
+    });
+
+    it("open the second one, on the leads list → the second row, top to bottom", async () => {
+      const rows = await Promise.all(["L-2026-0196", "L-2026-0194", "L-2026-0190"].map(lead));
+      const send = await chat();
+      const { context } = await send({ text: "open the second one", page: { path: "/leads", record: null, rows: rows.map((l) => ({ kind: "lead" as const, id: String(l._id) })) } }, [say("Suresh.")]);
+      expect(context).toContain(`2. lead Suresh Pillai (L-2026-0194), id ${rows[1]._id}`);
+    });
+
+    it("a record the member can't see is dropped without a word about it", async () => {
+      const devi = await project("PRJ-2026-045"), ismail = await lead("L-2026-0190");
+      const send = await chat("app", { role: "site_staff", projectScope: [] });
+      const { context } = await send({ text: "what's this?", page: { path: `/projects/${devi._id}`, record: { kind: "project", id: String(devi._id) }, rows: [{ kind: "lead", id: String(ismail._id) }] } }, [say("Hmm.")]);
+      expect(context).not.toContain("Devi");
+      expect(context).not.toContain("Ismail");
+      expect(context).toContain(`They're on the page /projects/${devi._id}`);
+    });
   });
 
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {

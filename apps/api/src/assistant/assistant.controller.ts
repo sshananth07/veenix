@@ -46,7 +46,7 @@ export async function postMessage(input: AssistantMessageInput) {
         projectId: input.projectId ? (await loadProject(input.projectId))._id : null, // 404 outside scope
         title: input.text.replace(/\s+/g, " ").slice(0, 80),
       }]))[0];
-  await startTurn({ conversationId: conversation._id, text: input.text, attachments });
+  await startTurn({ conversationId: conversation._id, text: input.text, attachments, page: input.page });
   return { conversationId: String(conversation._id) };
 }
 

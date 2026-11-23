@@ -2,7 +2,7 @@ import { extname } from "node:path";
 import { Logger } from "@nestjs/common";
 import { Types } from "mongoose";
 import type OpenAI from "openai";
-import { CONTENT_TYPES, type Role } from "@veenix/shared";
+import { CONTENT_TYPES, type AssistantPageInput, type Role } from "@veenix/shared";
 import { runAsMember } from "../auth/member-ctx";
 import { ctx } from "../common/context";
 import { tx } from "../common/tx";
@@ -18,12 +18,12 @@ import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, M
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
 import { executeTool, getTool, toolsFor, type ToolContext } from "./tools";
-import { workingSetText } from "./working-set";
+import { pageText, workingSetText } from "./working-set";
 
 type Attachment = ToolContext["attachments"][number];
 type Conversation = { _id: Types.ObjectId; userId: Types.ObjectId; channel: string };
 type Reply = { text: string; messageId: Types.ObjectId };
-type Msg = { _id: Types.ObjectId; role: string; text: string; items: unknown[]; attachments: Attachment[]; transcript?: string | null; sourceEventId?: string | null; stop?: string | null };
+type Msg = { _id: Types.ObjectId; role: string; text: string; items: unknown[]; attachments: Attachment[]; transcript?: string | null; sourceEventId?: string | null; stop?: string | null; page?: AssistantPageInput | null };
 
 const log = new Logger("Assistant");
 const sinks = new Map<string, (conversation: Conversation, reply: Reply) => Promise<void>>();
@@ -46,11 +46,11 @@ export async function addConversationNote(conversationId: Types.ObjectId, note: 
 }
 
 /** Saves the user's message and queues the reply, in one transaction. One conversation's messages run in order. */
-export async function startTurn(input: { conversationId: Types.ObjectId; text: string; attachments: Attachment[]; transcript?: string; sourceEventId?: string; lane?: string }) {
+export async function startTurn(input: { conversationId: Types.ObjectId; text: string; attachments: Attachment[]; transcript?: string; sourceEventId?: string; lane?: string; page?: AssistantPageInput | null }) {
   return tx(async () => {
     const [m] = await AssistantMessageModel.create([{
       conversationId: input.conversationId, role: "user", text: input.text, attachments: input.attachments,
-      transcript: input.transcript ?? null, sourceEventId: input.sourceEventId ?? null,
+      transcript: input.transcript ?? null, sourceEventId: input.sourceEventId ?? null, page: input.page ?? null,
     }]);
     await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
     await AssistantConversationModel.updateOne({ _id: input.conversationId }, { $set: { lastMessageAt: new Date() } });
@@ -115,18 +115,20 @@ async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI
   return input;
 }
 
-async function contextText(conversation: Parameters<typeof workingSetText>[0] & { channel: string; projectId?: Types.ObjectId | null; notes: string[] }) {
+async function contextText(conversation: Parameters<typeof workingSetText>[0] & { channel: string; projectId?: Types.ObjectId | null; notes: string[] }, page: AssistantPageInput | null | undefined) {
   const c = ctx();
-  const [user, project, remembered] = await Promise.all([
+  // The page a message was sent from replaces the project the chat was opened from: the user may have moved on since.
+  const [user, project, onPage, remembered] = await Promise.all([
     UserModel.findById(c.userId).select("name").lean(),
-    conversation.projectId ? ProjectModel.findById(conversation.projectId).select("name code").lean() : null,
+    !page && conversation.projectId ? ProjectModel.findById(conversation.projectId).select("name code").lean() : null,
+    pageText(page),
     workingSetText(conversation),
   ]);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "full", timeStyle: "short" }).format(new Date());
   return [
     `Now: ${today} (Malaysia).`,
     `User: ${user?.name || "unknown"}, role ${c.role}.`,
-    project ? `They opened the chat from project ${project.name} (${project.code}), id ${project._id}.` : "No current project.",
+    onPage ?? (project ? `They opened the chat from project ${project.name} (${project.code}), id ${project._id}.` : "No current project."),
     ...(remembered ? [remembered] : []),
     // Per channel, so the cached system prompt stays the same for every chat.
     ...(conversation.channel === "whatsapp" ? ["They're on WhatsApp, where approval cards can't be filled in. Before proposing, ask for any price, payment terms, site address, or a client payment's amount, date and method the card would need, so it can be approved here. Never ask for bank account numbers or payment references."] : []),
@@ -144,7 +146,7 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
   let turn = (await AssistantMessageModel.find({ conversationId, turnOf: messageId }).sort({ _id: 1 }).lean()) as Msg[];
   if (turn.length === 1) {
     // The context message is stored, so later requests replay the same prefix.
-    const [m] = await AssistantMessageModel.create([{ conversationId, role: "context", text: await contextText(conversation), turnOf: messageId }]);
+    const [m] = await AssistantMessageModel.create([{ conversationId, role: "context", text: await contextText(conversation, turn[0].page), turnOf: messageId }]);
     await AssistantConversationModel.updateOne({ _id: conversationId }, { $pull: { notes: { $in: conversation.notes } } });
     turn = [...turn, m.toObject() as Msg];
   }

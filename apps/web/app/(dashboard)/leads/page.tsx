@@ -127,7 +127,7 @@ export default async function LeadsPage(props: { searchParams: Promise<Search> }
                   const place = [lead.city, lead.state].filter(Boolean).join(", ") || lead.siteAddress?.split(",")[0] || null;
                   const budget = formatBudget(lead.budgetMin, lead.budgetMax);
                   return (
-                    <tr key={lead.id} className="transition-colors hover:bg-muted/30">
+                    <tr key={lead.id} data-record={`lead:${lead.id}`} className="transition-colors hover:bg-muted/30">
                       <td className="px-5 py-3.5">
                         <Link href={`/leads/${lead.id}`} className="font-semibold hover:text-primary hover:underline">
                           {lead.name}

@@ -68,6 +68,7 @@ export default async function ProjectsPage() {
                   return (
                     <Link
                       key={p.id}
+                      data-record={`project:${p.id}`}
                       href={`/projects/${p.id}`}
                       className="group flex flex-col gap-2.5 overflow-hidden rounded-xl border bg-card p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
                     >

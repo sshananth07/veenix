@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantOutageDto } from "@veenix/shared";
+import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantOutageDto, AssistantPageInput } from "@veenix/shared";
 import { apiAction, apiActionData } from "@/lib/api";
 
 export const listAssistantConversations = async (q: string, projectId: string | null) =>
@@ -14,7 +14,7 @@ export const getAssistantOutages = async () => apiActionData<AssistantOutageDto[
 export const deleteAssistantConversation =async (id: string) => apiAction(`/assistant/conversations/${id}`, { method: "DELETE" });
 
 /** conversationId null starts a new chat, linked to projectId when sent from a project. */
-export const sendAssistantMessage = async (input: { conversationId: string | null; projectId: string | null; text: string; photos: { key: string; name: string }[] }) =>
+export const sendAssistantMessage = async (input: { conversationId: string | null; projectId: string | null; text: string; photos: { key: string; name: string }[]; page: AssistantPageInput | null }) =>
   apiActionData<{ conversationId: string }>("/assistant/messages", { method: "POST", body: input });
 
 // Approving or undoing changes records other screens show, so refresh them.

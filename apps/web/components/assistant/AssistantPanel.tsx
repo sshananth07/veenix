@@ -2,7 +2,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
 import { ArrowDown, ArrowUp, Bot, CornerDownRight, History, ImagePlus, Loader2, Search, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
-import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantMessageDto, AssistantOutageDto } from "@veenix/shared";
+import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantMessageDto, AssistantOutageDto, AssistantPageInput } from "@veenix/shared";
 import { deleteAssistantConversation, getAssistantConversation, getAssistantOutages, listAssistantConversations, sendAssistantMessage } from "@/actions/assistant";
 import { uploadFile } from "@/lib/upload-client";
 import { useLiveEvents } from "@/lib/useLiveEvents";
@@ -10,6 +10,19 @@ import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { ChatMessage } from "./ChatMessage";
 
 const STORAGE_KEY = "veenix:assistant-open";
+const DETAIL = /^\/(projects|leads|vendors)\/([a-f\d]{24})/i;
+const KIND = { projects: "project", leads: "lead", vendors: "vendor" } as const;
+type PageRecord = NonNullable<AssistantPageInput["record"]>;
+
+/** Where the user is as they send: the page, the record it shows, and a list's rows top to bottom. Ids only; the server looks them up. */
+function currentPage(pathname: string): AssistantPageInput {
+  const m = DETAIL.exec(pathname);
+  const rows = [...document.querySelectorAll("main [data-record]")].flatMap((el): PageRecord[] => {
+    const [kind, id] = (el.getAttribute("data-record") ?? "").split(":");
+    return kind && /^[a-f\d]{24}$/i.test(id ?? "") ? [{ kind: kind as PageRecord["kind"], id }] : [];
+  });
+  return { path: pathname, record: m ? { kind: KIND[m[1].toLowerCase() as keyof typeof KIND], id: m[2] } : null, rows: rows.slice(0, 20) };
+}
 const Ctx = createContext<{ open: boolean; setOpen: (v: boolean) => void }>({ open: false, setOpen: () => undefined });
 
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
@@ -184,7 +197,7 @@ function PanelBody() {
             error={error}
             onSend={async (text, photos) => {
               setError(null);
-              const r = await sendAssistantMessage({ conversationId: chatId, projectId: chatId ? null : pageProject, text, photos });
+              const r = await sendAssistantMessage({ conversationId: chatId, projectId: chatId ? null : pageProject, text, photos, page: currentPage(pathname) });
               if (!r.ok) {
                 setError(r.error);
                 return false;
