@@ -7,6 +7,7 @@ import { ctx } from "../common/context";
 import { AppError } from "../common/errors";
 import { tx } from "../common/tx";
 import { AssistantToolCallModel } from "./models";
+import { refsFromCall, touch } from "./working-set";
 
 export type Level = "read" | "apply" | "approval" | "background";
 export type ToolContext = { conversationId: Types.ObjectId; messageId: Types.ObjectId; attachments: { key: string; name: string; kind: "photo" | "audio" }[] };
@@ -100,8 +101,13 @@ export async function executeTool(c: ToolContext, use: { id: string; name: strin
   try {
     // A write and its record commit together, so a retried job can't write twice.
     // Reads stay outside a transaction ($search can't run in one).
-    if (tool.level === "read") return await record(await tool.run(parsed.data, c), false);
-    return await tx(async () => record(await tool.run(parsed.data, c), false));
+    const done = async (r: ToolResult) => {
+      const out = await record(r, false);
+      await touch(c.conversationId, refsFromCall(use.name, parsed.data, r.content));
+      return out;
+    };
+    if (tool.level === "read") return await done(await tool.run(parsed.data, c));
+    return await tx(async () => done(await tool.run(parsed.data, c)));
   } catch (e) {
     if (e instanceof AppError) return record({ content: e.message }, true);
     log.error(e instanceof Error ? e.stack : String(e));

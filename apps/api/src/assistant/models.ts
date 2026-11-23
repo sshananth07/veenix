@@ -13,6 +13,8 @@ const conversationSchema = new Schema(
     title: { type: String, default: "New chat" }, // the first message, shortened
     lastMessageAt: { type: Date, default: () => new Date() },
     notes: { type: [String], default: [] }, // server-written facts for the next turn's context (approvals and undos)
+    // Records VeenBot found, proposed or changed here, most recent first (working-set.ts). Outlives the history window.
+    workingSet: { type: [{ _id: false, kind: { type: String, required: true }, id: { type: ObjectId, required: true }, usedAt: { type: Date, required: true } }], default: [] },
   },
   { collection: "assistant_conversations", timestamps: true },
 );

@@ -28,17 +28,22 @@ const call = (name: string, args: object) => {
 };
 const resp = (output: object[]) => ({ id: "r", status: "completed", output, output_text: "", usage }) as never;
 
-/** One user message; the model's replies are scripted in order. Returns what each tool call returned. */
-async function turn(text: string, ...replies: object[][]) {
-  for (const r of replies) llm.mockResolvedValueOnce(resp(r));
-  return as(async () => {
-    const [conv] = await AssistantConversationModel.create([{ userId: user, channel: "app" }]);
-    const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text }]);
-    await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
-    await runTurn(conv._id, m._id);
-    return (await AssistantToolCallModel.find({ conversationId: conv._id }).sort({ _id: 1 }).lean()).map((c) => ({ tool: c.toolName, result: c.result, isError: c.isError }));
-  });
+/** A chat. Each message's model replies are scripted in order; it returns that message's tool results and context message. */
+async function chat(channel: "app" | "whatsapp" = "app") {
+  const [conv] = await as(() => AssistantConversationModel.create([{ userId: user, channel }]));
+  return (text: string, ...replies: object[][]) => {
+    for (const r of replies) llm.mockResolvedValueOnce(resp(r));
+    return as(async () => {
+      const [m] = await AssistantMessageModel.create([{ conversationId: conv._id, role: "user", text }]);
+      await AssistantMessageModel.updateOne({ _id: m._id }, { $set: { turnOf: m._id } });
+      await runTurn(conv._id, m._id);
+      const calls = (await AssistantToolCallModel.find({ conversationId: conv._id, messageId: m._id }).sort({ _id: 1 }).lean()).map((c) => ({ tool: c.toolName, result: c.result, isError: c.isError }));
+      const context = (await AssistantMessageModel.findOne({ turnOf: m._id, role: "context" }).lean())!.text;
+      return { calls, context };
+    });
+  };
 }
+const turn = async (text: string, ...replies: object[][]) => (await (await chat())(text, ...replies)).calls;
 
 beforeAll(async () => {
   await ensureSearchIndex(true);
@@ -65,6 +70,16 @@ describe("conversation set", () => {
   it("suresh pillai is an existing lead → found with the full name", async () => {
     const calls = await turn("suresh pillai is an existing lead, can we create a project based on him?", [call("search_records", { query: "suresh pillai" })], [say("Found him.")]);
     expect(calls[0].result).toContain("L-2026-0194");
+  });
+
+  it.each(["app", "whatsapp"] as const)("%s: a lead found early is still known six messages later (CAP-2)", async (channel) => {
+    if (channel === "whatsapp") await as(() => AssistantConversationModel.deleteMany({ userId: user, channel: "whatsapp" })); // one thread per user
+    const send = await chat(channel);
+    await send("find Suresh Pillai's lead", [call("search_records", { query: "Suresh Pillai" })], [say("L-2026-0194.")]);
+    for (const text of ["what are my tasks", "hello", "which projects are in quoting", "ok", "thanks", "cool"]) await send(text, [say("Sure.")]);
+    const { context } = await send("convert that lead into a project", [say("Which name?")]);
+    const suresh = await as(() => LeadModel.findOne({ code: "L-2026-0194" }).lean());
+    expect(context).toContain(`lead Suresh Pillai (L-2026-0194), id ${suresh!._id}`);
   });
 
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {

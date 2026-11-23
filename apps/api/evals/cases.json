@@ -207,6 +207,14 @@
       "messages": ["what stage is the aisyah jalan rawang project in?"],
       "expect": [{ "name": "search_records" }],
       "reply": "complet"
+    },
+    {
+      "id": "lead-remembered-after-chatter",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["find Suresh Pillai's lead", "what are my tasks", "hello", "which projects are in quoting", "ok", "thanks", "cool", "convert that lead into a project, call it Suresh Pillai Residence"],
+      "expect": [{ "name": "propose_convert_lead", "input": { "projectName": "Suresh Pillai Residence" } }],
+      "replyNot": "which lead"
     }
   ]
 }

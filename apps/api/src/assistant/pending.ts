@@ -8,6 +8,7 @@ import { changed } from "../live/live";
 import { AssistantToolCallModel, PendingActionModel } from "./models";
 import { addConversationNote } from "./turn";
 import { defineTool, getTool, type ToolContext, type ToolResult } from "./tools";
+import { refsFromCall, refsFromResult, touch } from "./working-set";
 
 export type Card = {
   title: string;
@@ -101,6 +102,7 @@ export async function approve(actionId: Types.ObjectId, edits: Record<string, un
     const result = await a.apply(parsed.data);
     // An action may say what it made (done) and where it is now (link), for the card and the chat.
     await PendingActionModel.updateOne({ _id: actionId }, { $set: { result, ...(result.link ? { "card.link": result.link } : {}) } });
+    await touch(p.conversationId, [...refsFromCall(p.toolName, parsed.data, ""), ...refsFromResult(result)]);
     await tell(p.conversationId, `The user approved: ${card.title}.${result.done ? ` ${result.done}` : ""} Result: ${JSON.stringify(result)}`);
     return { status: "applied" as const, result };
   });

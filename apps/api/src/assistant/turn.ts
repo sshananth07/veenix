@@ -18,6 +18,7 @@ import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, M
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
 import { executeTool, getTool, toolsFor, type ToolContext } from "./tools";
+import { workingSetText } from "./working-set";
 
 type Attachment = ToolContext["attachments"][number];
 type Conversation = { _id: Types.ObjectId; userId: Types.ObjectId; channel: string };
@@ -114,17 +115,19 @@ async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI
   return input;
 }
 
-async function contextText(conversation: { channel: string; projectId?: Types.ObjectId | null; notes: string[] }) {
+async function contextText(conversation: Parameters<typeof workingSetText>[0] & { channel: string; projectId?: Types.ObjectId | null; notes: string[] }) {
   const c = ctx();
-  const [user, project] = await Promise.all([
+  const [user, project, remembered] = await Promise.all([
     UserModel.findById(c.userId).select("name").lean(),
     conversation.projectId ? ProjectModel.findById(conversation.projectId).select("name code").lean() : null,
+    workingSetText(conversation),
   ]);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "full", timeStyle: "short" }).format(new Date());
   return [
     `Now: ${today} (Malaysia).`,
     `User: ${user?.name || "unknown"}, role ${c.role}.`,
     project ? `They opened the chat from project ${project.name} (${project.code}), id ${project._id}.` : "No current project.",
+    ...(remembered ? [remembered] : []),
     // Per channel, so the cached system prompt stays the same for every chat.
     ...(conversation.channel === "whatsapp" ? ["They're on WhatsApp, where approval cards can't be filled in. Before proposing, ask for any price, payment terms, site address, or a client payment's amount, date and method the card would need, so it can be approved here. Never ask for bank account numbers or payment references."] : []),
     ...(conversation.notes.length ? ["Since the last message:", ...conversation.notes.map((n) => `- ${n}`)] : []),
