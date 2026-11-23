@@ -1,10 +1,12 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { CLIENT_PAYMENT_METHODS, clientPaymentInput, formatMoney2, invoicePaid, senToInput, toDateInput } from "@veenix/shared";
+import { addDays, CLIENT_PAYMENT_METHODS, clientPaymentInput, formatDate, formatMoney2, invoicePaid, senToInput, splitSstInclusive, toDateInput } from "@veenix/shared";
 import { notFound, rule } from "../common/errors";
 import { BillingService } from "../billing/billing.service";
 import { InvoiceModel } from "../billing/invoice.model";
-import { ProjectModel } from "../projects/project.model";
+import { einvoiceSettings } from "../einvoice/einvoice.settings";
+import { loadOrg } from "../orgs/org.model";
+import { loadProjectBy, ProjectModel } from "../projects/project.model";
 import { defineApprovalAction } from "./pending";
 
 const billing = new BillingService();
@@ -64,6 +66,60 @@ defineApprovalAction({
     return {
       done: `Recorded ${formatMoney2(amountSen!)} on ${invoice.code}. ${left > 0 ? `${formatMoney2(left)} still owed.` : "Paid in full."}`,
       link: `/projects/${invoice.projectId}?tab=payments&invoice=${invoiceId}`,
+    };
+  },
+});
+
+// ---- Raising the invoice for a payment milestone ----
+
+const INVOICE_DUE_DAYS = 7; // as BillingService.generateInvoice
+
+async function milestoneOf(milestoneId: string) {
+  const project = await loadProjectBy({ "milestones._id": milestoneId }, "Payment milestone");
+  const milestone = project.milestones.find((m) => m._id.equals(milestoneId))!;
+  if (milestone.invoiceId) {
+    const code = (await InvoiceModel.findById(milestone.invoiceId).select("code").lean())?.code ?? "an invoice";
+    throw rule(`"${milestone.name}" already has ${code}. Open it at /projects/${project._id}?tab=payments&invoice=${milestone.invoiceId}`);
+  }
+  // The same check, and words, as the app's Raise invoice.
+  if (milestone.status === "HELD") throw rule("This milestone is on hold, so it can't be invoiced yet");
+  return { project, milestone };
+}
+
+defineApprovalAction({
+  name: "issue_invoice",
+  description: "Propose raising the client's tax invoice for one of a project's client payment milestones (a clientMilestones milestoneId from get_project, never a PO milestone). It can't be undone once approved.",
+  input: z.strictObject({ milestoneId: id }),
+  permission: "billing:write",
+  deferred: false,
+  validate: async ({ milestoneId }) => {
+    const { project, milestone } = await milestoneOf(milestoneId);
+    const [org, einvoice] = await Promise.all([loadOrg(), einvoiceSettings()]);
+    const { exSst, sst } = splitSstInclusive(milestone.amount, org.sstBps);
+    return {
+      title: `Raise the invoice for "${milestone.name}"`,
+      lines: [
+        { label: "Project", value: `${project.name} (${project.code})` },
+        { label: "Amount", value: `${formatMoney2(milestone.amount)} (SST included)` },
+        { label: "SST", value: `${formatMoney2(exSst)} + ${formatMoney2(sst)} SST` },
+        { label: "Due", value: formatDate(addDays(new Date(), INVOICE_DUE_DAYS)) },
+        ...(einvoice?.enabled ? [{ label: "E-invoice", value: "Also submitted to LHDN MyInvois" }] : []),
+        { label: "Note", value: "Invoice numbers run in sequence, so a raised invoice stays on record. This can't be undone." },
+      ],
+      changes: [],
+      missing: [],
+      inputs: [],
+      link: `/projects/${project._id}?tab=payments`,
+    };
+  },
+  apply: async ({ milestoneId }) => {
+    const { project, milestone } = await milestoneOf(milestoneId);
+    const { invoiceId } = await billing.generateInvoice(milestone._id);
+    const invoice = (await InvoiceModel.findById(invoiceId).select("code").lean())!;
+    return {
+      done: `Invoice ${invoice.code} raised for "${milestone.name}": ${formatMoney2(milestone.amount)}.`,
+      link: `/projects/${project._id}?tab=payments&invoice=${invoiceId}`,
+      next: { label: "Record a payment", prompt: `Record a client payment on invoice ${invoice.code}` },
     };
   },
 });

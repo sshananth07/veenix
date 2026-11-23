@@ -65,7 +65,7 @@ const SEED = {
     { _id: P2, code: "PRJ-0102", name: "Taman Desa Terrace", clientName: "Puan Aishah", stage: "SITE_VISIT" },
     { _id: P3, code: "PRJ-0103", name: "Bangsar South Office", clientName: "Syarikat Maju", stage: "WORK_IN_PROGRESS" },
     // Named the way staff typed it in real chats.
-    { _id: new Types.ObjectId(), code: "PRJ-2026-0008", name: "aisyah jalan rawang project", clientName: "Aisyah", stage: "COMPLETED" },
+    { _id: new Types.ObjectId(), code: "PRJ-2026-0008", name: "aisyah jalan rawang project", clientName: "Aisyah", stage: "COMPLETED", milestones: [{ seq: 1, name: "week 3", amount: 500_000, status: "NOT_YET_DUE" }] },
   ],
   leads: [
     { code: "L-2026-0196", name: "naveen", phone: "0111222333", source: "Other" },

@@ -97,3 +97,57 @@ describe("propose_client_payment", () => {
     expect(r.content).not.toContain("Cash");
   });
 });
+
+describe("propose_issue_invoice", () => {
+  /** A project with a RM 1,080 milestone not yet invoiced, one on hold, and an invoiced deposit. */
+  async function seedMilestones() {
+    const { projectId, conv } = await seedInvoice();
+    await as(() => ProjectModel.updateOne({ _id: projectId }, { $push: { milestones: { $each: [
+      { seq: 2, name: "Week 3", amount: 108_000, status: "NOT_YET_DUE" },
+      { seq: 3, name: "Handover", amount: 50_000, status: "HELD" },
+    ] } } }));
+    const p = (await as(() => ProjectModel.findById(projectId).lean()))!;
+    const [deposit, week3, handover] = p.milestones.map((m) => String(m._id));
+    return { projectId, conv, deposit, week3, handover };
+  }
+  const issue = async (conv: Types.ObjectId, milestoneId: string, over: Partial<RequestContext> = {}) => {
+    const r = await as(() => executeTool({ conversationId: conv, messageId: newId(), attachments: [] }, { id: String(newId()), name: "propose_issue_invoice", input: { milestoneId } }), over);
+    const action = r.isError ? null : await as(() => PendingActionModel.findOne({ conversationId: conv }).sort({ _id: -1 }).lean());
+    return { r, id: action?._id as Types.ObjectId, card: action?.card as Card };
+  };
+
+  it("shows the amount, SST split, due date and that it stays on record; approving raises it", async () => {
+    const { projectId, conv, week3 } = await seedMilestones();
+    const { card, id } = await issue(conv, week3);
+    expect(card.title).toBe('Raise the invoice for "Week 3"');
+    expect(card.lines).toEqual(expect.arrayContaining([
+      { label: "Amount", value: "RM 1,080.00 (SST included)" },
+      { label: "SST", value: "RM 1,000.00 + RM 80.00 SST" },
+      { label: "Note", value: expect.stringContaining("can't be undone") },
+    ]));
+    expect(await as(() => InvoiceModel.countDocuments({ projectId }))).toBe(1); // nothing until approved
+    const done = await as(() => approve(id));
+    expect(done.result.done).toMatch(/^Invoice INV-\S+ raised for "Week 3": RM 1,080\.00\.$/);
+    expect(done.result.next).toMatchObject({ label: "Record a payment" });
+    const m = (await as(() => ProjectModel.findById(projectId).lean()))!.milestones.find((x) => String(x._id) === week3)!;
+    expect(m).toMatchObject({ status: "AWAITING_PAYMENT" });
+    expect(m.invoiceId).toBeTruthy();
+  });
+
+  it("refuses a held milestone, and points an invoiced one to its invoice", async () => {
+    const { conv, deposit, handover } = await seedMilestones();
+    expect((await issue(conv, handover)).r).toMatchObject({ isError: true, content: "This milestone is on hold, so it can't be invoiced yet" });
+    expect((await issue(conv, deposit)).r).toMatchObject({ isError: true, content: expect.stringMatching(/^"Deposit" already has INV-\S+\. Open it at \/projects\//) });
+  });
+
+  it("isn't offered to a member who can't bill", async () => {
+    const { conv, week3 } = await seedMilestones();
+    expect((await issue(conv, week3, { role: "sales" })).r).toMatchObject({ isError: true, content: "You don't have permission to do that." });
+  });
+
+  it("get_project gives the client milestone ids", async () => {
+    const { projectId, conv, week3 } = await seedMilestones();
+    const r = await as(() => executeTool({ conversationId: conv, messageId: newId(), attachments: [] }, { id: "z", name: "get_project", input: { projectId: String(projectId) } }));
+    expect(JSON.parse(r.content).clientMilestones[1]).toMatchObject({ milestoneId: week3, name: "Week 3" });
+  });
+});

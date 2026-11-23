@@ -272,6 +272,14 @@
       "reply": "9:00|9 ?am|3:00|3 ?pm"
     },
     {
+      "id": "issue-invoice",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["invoice week 3 for the aisyah jalan rawang project"],
+      "expect": [{ "name": "get_project" }, { "name": "propose_issue_invoice" }],
+      "forbid": ["propose_client_payment"]
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",
