@@ -12,6 +12,7 @@ import { changed } from "../live/live";
 import { ProjectModel } from "../projects/project.model";
 import { getObject } from "../storage/storage";
 import { UserModel } from "../users/user.model";
+import { whatsappRefused } from "../whatsapp/client";
 import { createMessage } from "./llm";
 import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, overSpendCap } from "./limits";
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
@@ -69,8 +70,9 @@ registerJob<TurnJob>(
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,
     maxAttempts: 4,
-    final: accountRefused,
+    final: (e) => accountRefused(e) || whatsappRefused(e),
     onGiveUp: async (p, _error, cause) => {
+      if (whatsappRefused(cause)) return; // the reply is stored; only delivering it failed, and the outage banner says so
       const conversation = await AssistantConversationModel.findById(p.conversationId).lean();
       if (conversation) await finish(conversation, new Types.ObjectId(p.messageId), accountRefused(cause) ? UNAVAILABLE : "Sorry, that didn't go through. Please try again.");
     },

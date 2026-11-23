@@ -19,6 +19,7 @@ import { INBOUND_PER_MINUTE } from "./limits";
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel, PendingActionModel } from "./models";
 import { approve, reject, undoToolCall, type ActionResult, type Card } from "./pending";
 import { startTurn } from "./turn";
+import { activeOutages } from "../ops/outage";
 import { DesignConceptModel, type DesignConcept } from "../concepts/concept.model";
 import { toDto as toConceptDto } from "../concepts/concepts.service";
 
@@ -147,6 +148,7 @@ export class AssistantController {
   @Can() @RateLimit(INBOUND_PER_MINUTE) @Post("messages") send(@ZBody(assistantMessageInput) b: AssistantMessageInput) { return postMessage(b); }
   @Can() @Get("conversations") list(@Query("q") q?: string, @Query("projectId") projectId?: string) { return listConversations(q, projectId ? oid(projectId) : undefined); }
   @Can() @Get("conversations/:id") get(@OidParam("id") id: Types.ObjectId) { return getConversation(id); }
+  @Can() @Get("outages") outages() { return activeOutages(); }
   @Can() @Delete("conversations/:id") remove(@OidParam("id") id: Types.ObjectId) { return deleteConversation(id); }
   @Can() @Post("actions/:id/approve") approve(@OidParam("id") id: Types.ObjectId, @ZBody(approveInput) b: { edits: Record<string, unknown> }) { return approve(id, b.edits); }
   @Can() @Post("actions/:id/reject") reject(@OidParam("id") id: Types.ObjectId) { return reject(id); }

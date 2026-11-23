@@ -19,6 +19,12 @@ type Registered = Required<Omit<JobOpts<never>, "onGiveUp" | "final">> & Pick<Jo
 
 const log = new Logger("Jobs");
 const handlers = new Map<JobType, Registered>();
+const giveUpWatchers: ((cause: unknown) => Promise<void>)[] = [];
+
+/** Called, in the job's organisation, whenever any job gives up: for problems that aren't one job's own (an outage). */
+export function onGiveUpAny(watch: (cause: unknown) => Promise<void>) {
+  giveUpWatchers.push(watch);
+}
 
 export function registerJob<P>(type: JobType, handler: (payload: P) => Promise<void>, opts: JobOpts<P> = {}) {
   handlers.set(type, {
@@ -115,8 +121,10 @@ async function runBatch(max: number): Promise<number> {
       const delay = reg ? reg.retryDelayMs(job.attempts) : 2 ** job.attempts * 60_000;
       await JobModel.updateOne({ _id: job._id }, { $set: { status: giveUp ? "failed" : "pending", runAt: new Date(Date.now() + delay), lastError: message } });
       log.warn(`${job.type} ${job._id} attempt ${job.attempts} failed: ${message}`);
-      if (giveUp && reg?.onGiveUp) {
-        await runWithCtx(systemCtx(job.orgId), () => reg.onGiveUp!(job.payload as never, message, e)).catch((err) => log.error(err instanceof Error ? err.stack : String(err)));
+      if (giveUp) {
+        const after = (fn: () => Promise<void>) => runWithCtx(systemCtx(job.orgId), fn).catch((err) => log.error(err instanceof Error ? err.stack : String(err)));
+        if (reg?.onGiveUp) await after(() => reg.onGiveUp!(job.payload as never, message, e));
+        for (const watch of giveUpWatchers) await after(() => watch(e));
       }
     }
   }

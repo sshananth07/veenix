@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { CONTENT_TYPES, roomContentsSchema, roomDescriptionSchema, type Room } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { env } from "../config/env";
-import { createMessage } from "../assistant/llm";
+import { createMessage, NoApiKeyError } from "../assistant/llm";
 import { addSpend, costMicros, imageCostMicros } from "../assistant/limits";
 import { strictSchema } from "../assistant/tools";
 
@@ -43,7 +43,7 @@ const dataUrl = (photo: Buffer, ext: string) => `data:${CONTENT_TYPES[ext]};base
 
 /** The photo redesigned to the brief, as JPEG. The photo is sent as bytes, never as a link to our storage. */
 export async function restyle(photo: Buffer, ext: string, brief: string): Promise<Buffer> {
-  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set, so room concepts can't be made");
+  if (!env.OPENAI_API_KEY) throw new NoApiKeyError("OPENAI_API_KEY is not set, so room concepts can't be made");
   client ??= new OpenAI({ apiKey: env.OPENAI_API_KEY, timeout: 180_000, maxRetries: 0 });
   const r = await client.images.edit({
     model: IMAGE_MODEL,
@@ -64,7 +64,7 @@ export async function restyle(photo: Buffer, ext: string, brief: string): Promis
  * into its own, since the model refuses a transparent one). Every photo is sent as bytes.
  */
 export async function dollhouse(restyled: Buffer, originals: { photo: Buffer; ext: string }[], brief: string): Promise<Buffer> {
-  if (!env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set, so room concepts can't be made");
+  if (!env.OPENAI_API_KEY) throw new NoApiKeyError("OPENAI_API_KEY is not set, so room concepts can't be made");
   client ??= new OpenAI({ apiKey: env.OPENAI_API_KEY, timeout: 180_000, maxRetries: 0 });
   const images = await Promise.all([{ photo: restyled, ext: ".jpg" }, ...originals].map((p, i) => toFile(p.photo, `room${i}${p.ext}`, { type: CONTENT_TYPES[p.ext] })));
   const r = await client.images.edit({

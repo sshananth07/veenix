@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { AssistantConversationDto, AssistantConversationListItemDto } from "@veenix/shared";
+import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantOutageDto } from "@veenix/shared";
 import { apiAction, apiActionData } from "@/lib/api";
 
 export const listAssistantConversations = async (q: string, projectId: string | null) =>
@@ -9,7 +9,9 @@ export const listAssistantConversations = async (q: string, projectId: string | 
 
 export const getAssistantConversation = async (id: string) => apiActionData<AssistantConversationDto>(`/assistant/conversations/${id}`);
 
-export const deleteAssistantConversation = async (id: string) => apiAction(`/assistant/conversations/${id}`, { method: "DELETE" });
+export const getAssistantOutages = async () => apiActionData<AssistantOutageDto[]>("/assistant/outages");
+
+export const deleteAssistantConversation =async (id: string) => apiAction(`/assistant/conversations/${id}`, { method: "DELETE" });
 
 /** conversationId null starts a new chat, linked to projectId when sent from a project. */
 export const sendAssistantMessage = async (input: { conversationId: string | null; projectId: string | null; text: string; photos: { key: string; name: string }[] }) =>

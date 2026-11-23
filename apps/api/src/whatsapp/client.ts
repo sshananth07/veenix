@@ -1,4 +1,5 @@
 import { env } from "../config/env";
+import { clearOutage } from "../ops/outage";
 
 // ⚠ Graph API version: Meta's reference pages don't show one; check developers.facebook.com's changelog before launch.
 const GRAPH = "https://graph.facebook.com/v23.0";
@@ -6,7 +7,11 @@ export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 const WINDOW_MS = 24 * 3_600_000;
 
 /** A send or download Meta refused. Thrown out of a job, so the job retries. */
-export class WhatsAppSendError extends Error {}
+export class WhatsAppSendError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 /** Media over MAX_MEDIA_BYTES; found from Meta's metadata, before downloading. */
 export class MediaTooLargeError extends Error {}
 
@@ -19,11 +24,18 @@ async function graph(url: string, body?: object): Promise<Response> {
     headers: { authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new WhatsAppSendError(`WhatsApp ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  if (!res.ok) throw new WhatsAppSendError(`WhatsApp ${res.status}: ${(await res.text()).slice(0, 500)}`, res.status);
   return res;
 }
 
-const messages = (body: object) => graph(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, { messaging_product: "whatsapp", ...body }).then((r) => r.json() as Promise<unknown>);
+/** Meta refused Veenix's access token or permissions: every send fails until someone fixes the app's credentials. */
+export const whatsappRefused = (e: unknown) => e instanceof WhatsAppSendError && (e.status === 401 || e.status === 403);
+
+async function messages(body: object) {
+  const r = await graph(`${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, { messaging_product: "whatsapp", ...body });
+  void clearOutage("whatsapp");
+  return r.json() as Promise<unknown>;
+}
 const send = (to: string, message: object) => messages({ recipient_type: "individual", to, ...message });
 
 function checkButtonText(text: string) {

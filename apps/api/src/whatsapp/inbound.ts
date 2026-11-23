@@ -11,7 +11,7 @@ import { getObject, newKey, putObject, removeObject } from "../storage/storage";
 import { AssistantConversationModel, PendingActionModel } from "../assistant/models";
 import { approve, reject, undoToolCall, type ActionResult, type Card } from "../assistant/pending";
 import { startTurn } from "../assistant/turn";
-import { getMedia, MediaTooLargeError, sendButtons, sendText, showTyping } from "./client";
+import { getMedia, MediaTooLargeError, sendButtons, sendText, showTyping, whatsappRefused } from "./client";
 import { WhatsAppEventModel } from "./event.model";
 import { WhatsAppLinkModel } from "./link.model";
 import { transcribe } from "./stt";
@@ -176,7 +176,7 @@ registerJob<{ messageId: string }>(
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,
     maxAttempts: 4,
-    final: accountRefused, // the voice-note transcription is an OpenAI call
+    final: (e) => accountRefused(e) || whatsappRefused(e), // the voice-note transcription is an OpenAI call; media downloads use the WhatsApp token
     onGiveUp: async ({ messageId }, _error, cause) => {
       const e = await WhatsAppEventModel.findOne({ messageId }).lean();
       if (e) await sendText(e.phone, accountRefused(cause) ? UNAVAILABLE : "Sorry, that didn't go through. Please try again.").catch(() => undefined);

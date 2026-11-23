@@ -248,3 +248,5 @@ export interface ConceptDto {
 }
 export interface AssistantConversationDto { id: Id; title: string; projectId: Id | null; projectName: string | null; messages: AssistantMessageDto[]; busy: boolean }
 export interface AssistantConversationListItemDto { id: Id; title: string; projectId: Id | null; projectName: string | null; lastMessageAt: Date }
+/** A channel VeenBot can't use right now (WhatsApp sending, or the AI account), shown to every member until a call succeeds. */
+export interface AssistantOutageDto { cause: "whatsapp" | "ai"; since: string; text: string }

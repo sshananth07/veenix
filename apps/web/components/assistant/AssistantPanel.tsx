@@ -1,12 +1,12 @@
 "use client";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowDown, ArrowUp, Bot, CornerDownRight, History, ImagePlus, Loader2, Search, SquarePen, Trash2, X } from "lucide-react";
-import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantMessageDto } from "@veenix/shared";
-import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, sendAssistantMessage } from "@/actions/assistant";
+import { ArrowDown, ArrowUp, Bot, CornerDownRight, History, ImagePlus, Loader2, Search, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
+import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantMessageDto, AssistantOutageDto } from "@veenix/shared";
+import { deleteAssistantConversation, getAssistantConversation, getAssistantOutages, listAssistantConversations, sendAssistantMessage } from "@/actions/assistant";
 import { uploadFile } from "@/lib/upload-client";
 import { useLiveEvents } from "@/lib/useLiveEvents";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { ChatMessage } from "./ChatMessage";
 
 const STORAGE_KEY = "veenix:assistant-open";
@@ -96,8 +96,15 @@ function PanelBody() {
     setConv(null);
     void load();
   }, [load]);
+  const [outages, setOutages] = useState<AssistantOutageDto[]>([]);
+  const loadOutages = useCallback(async () => {
+    const r = await getAssistantOutages();
+    if (r.ok) setOutages(r.data);
+  }, []);
+  useEffect(() => void loadOutages(), [loadOutages]);
   useLiveEvents((e) => {
     if (e.kind === "assistant") void load();
+    if (e.kind === "org") void loadOutages();
   });
   // ponytail: a slow poll while busy covers a dropped live stream; remove if the stream proves reliable.
   const busy = !!conv?.busy;
@@ -147,6 +154,14 @@ function PanelBody() {
           <X className="size-4" />
         </button>
       </header>
+      {outages.map((o) => (
+        <p key={o.cause} role="status" className="flex shrink-0 items-start gap-2 border-b bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            {o.text} <span className="text-amber-800/80">Since {formatDateTime(o.since)}.</span>
+          </span>
+        </p>
+      ))}
       {view === "history" ? (
         <HistoryList
           current={chatId}
