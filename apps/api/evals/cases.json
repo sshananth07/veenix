@@ -232,6 +232,13 @@
       "expect": [{ "name": "propose_create_lead", "input": { "name": "Mr Lee", "source": null } }]
     },
     {
+      "id": "complete-task-by-chat",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["remind me to call Mr Lim tomorrow at 10am about the tiles", "I've called Mr Lim, mark it done"],
+      "expect": [{ "name": "create_task" }, { "name": "complete_task" }]
+    },
+    {
       "id": "whatsapp-asks-once",
       "kind": "should",
       "role": "owner",

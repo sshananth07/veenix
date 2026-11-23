@@ -2,14 +2,14 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { ASSIGNABLE_ROLES, getPackages, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, taskInput, type ProjectStage } from "@veenix/shared";
 import { audit } from "../audit/audit";
-import { rule } from "../common/errors";
+import { notFound, rule } from "../common/errors";
 import { loadProject } from "../projects/project.model";
 import { ProjectsService } from "../projects/projects.service";
 import { UserModel } from "../users/user.model";
 import { defineApprovalAction } from "./pending";
 import { search } from "../search/search";
 import { TaskModel } from "../tasks/task.model";
-import { TasksService } from "../tasks/tasks.service";
+import { taskScope, TasksService } from "../tasks/tasks.service";
 import { UpdatesService } from "../updates/updates.service";
 import { defineTool } from "./tools";
 
@@ -106,6 +106,26 @@ defineTool({
     const taskId = new Types.ObjectId((data as { taskId: string }).taskId);
     if (await TaskModel.exists({ _id: taskId, status: "done" })) throw rule("This has changed since. Open it in Veenix.");
     await tasks.remove(taskId);
+  },
+});
+
+defineTool({
+  name: "complete_task",
+  description: "Mark one of the user's tasks done, for example when they reply \"done\" to a reminder. taskId from list_my_tasks or the reminder.",
+  input: z.strictObject({ taskId: id }),
+  permission: null, // as in the app, any member may complete a task they can see
+  level: "apply",
+  run: async ({ taskId }) => {
+    const t = await TaskModel.findOne({ _id: taskId, ...taskScope() }).lean();
+    if (!t) throw notFound("Task");
+    if (t.status === "done") throw rule(`"${t.title}" is already done.`);
+    await tasks.complete(t._id);
+    return { content: `Marked "${t.title}" done.`, undo: { taskId, stage: t.startedAt ? "in_progress" : "todo" } };
+  },
+  undo: async (data) => {
+    const { taskId, stage } = data as { taskId: string; stage: "todo" | "in_progress" };
+    if (!(await TaskModel.exists({ _id: taskId, status: "done" }))) throw rule("This has changed since. Open it in Veenix.");
+    await tasks.update(new Types.ObjectId(taskId), { stage });
   },
 });
 
