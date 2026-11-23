@@ -239,6 +239,7 @@ export interface AssistantCardDto {
 export interface AssistantMessageDto {
   id: Id; role: "user" | "assistant"; text: string; createdAt: Date;
   photos: { name: string; url: string }[];
+  documents: { name: string; url: string }[];
   /** Assistant only: approval cards, query tables, applied changes (undoable), and the tools it used. */
   cards: AssistantCardDto[];
   tables: { columns: string[]; rows: string[][] }[];

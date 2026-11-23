@@ -13,6 +13,7 @@ import { ProjectModel } from "../projects/project.model";
 import { getObject } from "../storage/storage";
 import { UserModel } from "../users/user.model";
 import { whatsappRefused } from "../whatsapp/client";
+import { documentParts } from "./documents";
 import { createMessage } from "./llm";
 import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, overSpendCap } from "./limits";
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
@@ -97,14 +98,21 @@ async function imageParts(attachments: Attachment[]): Promise<OpenAI.Responses.R
   })));
 }
 
-/** Stored messages → Responses API input. Model output is replayed exactly as returned; only this turn's photos are sent. */
+const documentsOf = (attachments: Attachment[]) => attachments.filter((a) => a.kind === "document");
+
+/** Stored messages → Responses API input. Model output is replayed exactly as returned; only this turn's photos and documents are sent. */
 async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI.Responses.ResponseInputItem[]> {
   const input: OpenAI.Responses.ResponseInputItem[] = [];
   for (const m of messages) {
     if (m.role === "user") {
-      const said = [m.transcript ? `Heard: ${m.transcript}` : m.text, m.attachments.length && !m._id.equals(current) ? `[sent ${m.attachments.length} attachment(s)]` : ""].filter(Boolean).join("\n");
-      const images = m._id.equals(current) ? await imageParts(m.attachments) : [];
-      input.push({ role: "user", content: [{ type: "input_text", text: said || "(no text)" }, ...images] });
+      const now = m._id.equals(current);
+      const earlier = now ? "" : [
+        m.attachments.length ? `[sent ${m.attachments.length} attachment(s)]` : "",
+        documentsOf(m.attachments).map((d) => `[document "${d.name}" is no longer in view]`).join("\n"),
+      ].filter(Boolean).join("\n");
+      const said = [m.transcript ? `Heard: ${m.transcript}` : m.text, earlier].filter(Boolean).join("\n");
+      const parts = now ? [...await imageParts(m.attachments), ...(await Promise.all(documentsOf(m.attachments).map(documentParts))).flat()] : [];
+      input.push({ role: "user", content: [{ type: "input_text", text: said || "(no text)" }, ...parts] });
     } else if (m.role === "context") {
       input.push({ role: "developer", content: m.text });
     } else if (m.items.length) {

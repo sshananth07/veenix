@@ -34,10 +34,14 @@ async function ownConversation(id: Types.ObjectId) {
 }
 
 export async function postMessage(input: AssistantMessageInput) {
-  const attachments = []; // checked first, so a bad upload doesn't leave an empty chat
+  const attachments: { key: string; name: string; kind: "photo" | "document" }[] = []; // checked first, so a bad upload doesn't leave an empty chat
   for (const p of input.photos) {
     const c = await claim(p, "photos");
-    attachments.push({ key: c.path, name: c.name, kind: "photo" as const });
+    attachments.push({ key: c.path, name: c.name, kind: "photo" });
+  }
+  for (const d of input.documents) {
+    const c = await claim(d, "attachments");
+    attachments.push({ key: c.path, name: c.name, kind: "document" });
   }
   const conversation = input.conversationId
     ? await ownConversation(new Types.ObjectId(input.conversationId))
@@ -111,10 +115,10 @@ export async function getConversation(id: Types.ObjectId): Promise<AssistantConv
   const concepts = await Promise.all((await DesignConceptModel.find({ _id: { $in: conceptIds } }).lean()).map((c) => toConceptDto(c as DesignConcept)));
 
   const messages: AssistantMessageDto[] = [];
-  const blank = { photos: [], cards: [], tables: [], changes: [], steps: [], seconds: null, concepts: [] };
+  const blank = { photos: [], documents: [], cards: [], tables: [], changes: [], steps: [], seconds: null, concepts: [] };
   for (const u of recent.filter((m) => m.role === "user")) {
-    const photos = await Promise.all(u.attachments.filter((a) => a.kind === "photo").map(async (a) => ({ name: a.name, url: await downloadUrl(a.key, a.name) })));
-    messages.push({ ...blank, id: String(u._id), role: "user", text: u.text, createdAt: u.createdAt, photos });
+    const links = (kind: string) => Promise.all(u.attachments.filter((a) => a.kind === kind).map(async (a) => ({ name: a.name, url: await downloadUrl(a.key, a.name) })));
+    messages.push({ ...blank, id: String(u._id), role: "user", text: u.text, createdAt: u.createdAt, photos: await links("photo"), documents: await links("document") });
     const reply = recent.filter((m) => m.role === "assistant" && m.turnOf?.equals(u._id) && m.text).at(-1);
     if (!reply) continue;
     const turnCalls = calls.filter((c) => c.messageId.equals(u._id));

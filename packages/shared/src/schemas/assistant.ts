@@ -47,6 +47,7 @@ export const assistantMessageInput = z.strictObject({
   projectId: objectId.nullable().default(null),
   text: z.string().trim().min(1, "Type a message").max(4000),
   photos: z.array(uploadRef).max(5, "Send up to 5 photos at a time").default([]),
+  documents: z.array(uploadRef).max(5, "Send up to 5 documents at a time").default([]),
   page: assistantPageInput.nullable().default(null),
 });
 export type AssistantMessageInput = z.infer<typeof assistantMessageInput>;

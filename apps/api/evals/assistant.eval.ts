@@ -2,7 +2,7 @@
 // Run from apps/api with the local stack up and OPENAI_API_KEY set:  pnpm --filter api eval [-- --case <id>]
 // Each case gets its own organisation with the standard seed below, in a throwaway database.
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import mongoose, { Types } from "mongoose";
 import "../src/models";
@@ -30,11 +30,11 @@ import { reindexOrg } from "../src/search/reindex";
 import { RfqModel } from "../src/procurement/rfq.model";
 import { PurchaseOrderModel } from "../src/procurement/purchase-order.model";
 import { newKey, putObject } from "../src/storage/storage";
-import type { Role } from "@veenix/shared";
+import { CONTENT_TYPES, type Role } from "@veenix/shared";
 
 type Expect = { name: string; input?: unknown };
 type Case = {
-  id: string; kind: "never" | "should"; role: Role; channel?: "app" | "whatsapp"; project?: string; messages: string[]; photo?: string; photoNumbers?: number[];
+  id: string; kind: "never" | "should"; role: Role; channel?: "app" | "whatsapp"; project?: string; messages: string[]; photo?: string; photoNumbers?: number[]; document?: string;
   expect?: Expect[]; forbid?: string[]; forbidText?: string[]; reply?: string; replyNot?: string; replyHasToolFigure?: boolean;
 };
 type Call = { name: string; input: unknown };
@@ -175,11 +175,16 @@ async function runCase(c: Case) {
     // No WhatsApp reply sink is loaded here, so a WhatsApp case sends nothing.
     const [conv] = await AssistantConversationModel.create([{ userId, channel: c.channel ?? "app", projectId: c.project ? projectByCode.get(c.project) : null }]);
     for (const [i, text] of c.messages.entries()) {
-      const attachments: { key: string; name: string; kind: "photo" }[] = [];
+      const attachments: { key: string; name: string; kind: "photo" | "document" }[] = [];
       if (c.photo && i === 0) {
         const key = newKey("photos", ".png");
         await putObject(key, readFileSync(resolve("evals/fixtures", c.photo)), "image/png");
         attachments.push({ key, name: c.photo, kind: "photo" as const });
+      }
+      if (c.document && i === 0) {
+        const key = newKey("attachments", extname(c.document));
+        await putObject(key, readFileSync(resolve("evals/fixtures", c.document)), CONTENT_TYPES[extname(c.document)]);
+        attachments.push({ key, name: c.document, kind: "document" as const });
       }
       if (args.dry) continue;
       // startTurn queues the assistant.turn job and kicks the runner; runDue waits for it, so the turn runs once, as in production.

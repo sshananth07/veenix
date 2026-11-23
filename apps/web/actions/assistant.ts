@@ -14,7 +14,7 @@ export const getAssistantOutages = async () => apiActionData<AssistantOutageDto[
 export const deleteAssistantConversation =async (id: string) => apiAction(`/assistant/conversations/${id}`, { method: "DELETE" });
 
 /** conversationId null starts a new chat, linked to projectId when sent from a project. */
-export const sendAssistantMessage = async (input: { conversationId: string | null; projectId: string | null; text: string; photos: { key: string; name: string }[]; page: AssistantPageInput | null }) =>
+export const sendAssistantMessage = async (input: { conversationId: string | null; projectId: string | null; text: string; photos: { key: string; name: string }[]; documents: { key: string; name: string }[]; page: AssistantPageInput | null }) =>
   apiActionData<{ conversationId: string }>("/assistant/messages", { method: "POST", body: input });
 
 // Approving or undoing changes records other screens show, so refresh them.

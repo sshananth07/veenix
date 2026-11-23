@@ -13,7 +13,7 @@ vi.mock("./llm", () => ({ createMessage: vi.fn() })); // no member records exist
 const org = newId(), alice = newId(), bob = newId();
 const asAlice = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: alice });
 const asBob = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: bob });
-const send = (text: string, conversationId: string | null = null, projectId: string | null = null) => postMessage({ conversationId, projectId, text, photos: [] });
+const send = (text: string, conversationId: string | null = null, projectId: string | null = null) => postMessage({ conversationId, projectId, text, photos: [], documents: [], page: null });
 let aliceChat: string;
 
 describe("in-app chat API", () => {
@@ -66,6 +66,6 @@ describe("in-app chat API", () => {
 
   it("photos must be real uploads in this organization", async () => {
     const key = `orgs/${newId()}/photos/00000000-0000-4000-8000-000000000000.jpg`;
-    await expect(asAlice(() => postMessage({ conversationId: null, projectId: null, text: "see photo", photos: [{ key, name: "x.jpg" }] }))).rejects.toThrow("Upload a PNG, JPG or WEBP image");
+    await expect(asAlice(() => postMessage({ conversationId: null, projectId: null, text: "see photo", photos: [{ key, name: "x.jpg" }], documents: [], page: null }))).rejects.toThrow("Upload a PNG, JPG or WEBP image");
   });
 });

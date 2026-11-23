@@ -1,7 +1,7 @@
 "use client";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowDown, ArrowUp, Bot, CornerDownRight, History, ImagePlus, Loader2, Search, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bot, CornerDownRight, FileText, History, ImagePlus, Loader2, Paperclip, Search, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
 import type { AssistantConversationDto, AssistantConversationListItemDto, AssistantMessageDto, AssistantOutageDto, AssistantPageInput } from "@veenix/shared";
 import { deleteAssistantConversation, getAssistantConversation, getAssistantOutages, listAssistantConversations, sendAssistantMessage } from "@/actions/assistant";
 import { uploadFile } from "@/lib/upload-client";
@@ -195,9 +195,9 @@ function PanelBody() {
             busy={busy}
             draft={draft}
             error={error}
-            onSend={async (text, photos) => {
+            onSend={async (text, photos, documents) => {
               setError(null);
-              const r = await sendAssistantMessage({ conversationId: chatId, projectId: chatId ? null : pageProject, text, photos, page: currentPage(pathname) });
+              const r = await sendAssistantMessage({ conversationId: chatId, projectId: chatId ? null : pageProject, text, photos, documents, page: currentPage(pathname) });
               if (!r.ok) {
                 setError(r.error);
                 return false;
@@ -383,16 +383,18 @@ function Composer({
   busy: boolean;
   draft: { text: string } | null;
   error: string | null;
-  onSend: (text: string, photos: { key: string; name: string }[]) => Promise<boolean>;
+  onSend: (text: string, photos: { key: string; name: string }[], documents: { key: string; name: string }[]) => Promise<boolean>;
   onError: (e: string) => void;
 }) {
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [documents, setDocuments] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [active, setActive] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const documentInput = useRef<HTMLInputElement>(null);
   const showSuggestions = focused && !hidden && text === "" && !sending;
   const textarea = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -408,11 +410,14 @@ function Composer({
     try {
       const uploaded = [];
       for (const p of photos) uploaded.push(await uploadFile(p.file, "photos"));
-      if (await onSend(message, uploaded)) {
+      const docs = [];
+      for (const d of documents) docs.push(await uploadFile(d, "attachments"));
+      if (await onSend(message, uploaded, docs)) {
         setText("");
         setHidden(true);
         photos.forEach((p) => URL.revokeObjectURL(p.url));
         setPhotos([]);
+        setDocuments([]);
       }
     } catch (e) {
       onError(e instanceof Error ? e.message : "Couldn't send. Try again.");
@@ -485,6 +490,19 @@ function Composer({
             ))}
           </div>
         )}
+        {documents.length > 0 && (
+          <ul className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Attached documents">
+            {documents.map((d, i) => (
+              <li key={`${d.name}-${i}`} className="flex max-w-full items-center gap-1.5 rounded-lg border bg-muted/40 py-1 pl-2 pr-1 text-xs">
+                <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{d.name}</span>
+                <button type="button" aria-label={`Remove ${d.name}`} onClick={() => setDocuments(documents.filter((_, j) => j !== i))} className="rounded p-0.5 hover:bg-muted">
+                  <X className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           ref={textarea}
           rows={1}
@@ -516,6 +534,27 @@ function Composer({
             onChange={(e) => {
               const picked = [...(e.target.files ?? [])].slice(0, 5 - photos.length).map((file) => ({ file, url: URL.createObjectURL(file) }));
               setPhotos([...photos, ...picked]);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => documentInput.current?.click()}
+            disabled={documents.length >= 5}
+            aria-label="Attach documents"
+            title="Quotes, drawings, Word or Excel files"
+            className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          >
+            <Paperclip className="size-4" />
+          </button>
+          <input
+            ref={documentInput}
+            type="file"
+            accept=".pdf,.docx,.xlsx,image/png,image/jpeg,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              setDocuments([...documents, ...[...(e.target.files ?? [])].slice(0, 5 - documents.length)]);
               e.target.value = "";
             }}
           />

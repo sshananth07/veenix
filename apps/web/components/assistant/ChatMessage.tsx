@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { ChevronDown, CircleCheck, Clock, Undo2 } from "lucide-react";
+import { ChevronDown, CircleCheck, Clock, FileText, Undo2 } from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AssistantMessageDto } from "@veenix/shared";
@@ -55,6 +55,16 @@ export function ChatMessage({ message, onChange, onDraft }: Props) {
               <a key={p.url} href={p.url} target="_blank" rel="noreferrer">
                 {/* eslint-disable-next-line @next/next/no-img-element -- short-lived storage URLs */}
                 <img src={p.url} alt={p.name} className="size-20 rounded-lg border object-cover" />
+              </a>
+            ))}
+          </div>
+        )}
+        {message.documents.length > 0 && (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {message.documents.map((d) => (
+              <a key={d.url} href={d.url} target="_blank" rel="noreferrer" className="flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs hover:bg-muted">
+                <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{d.name}</span>
               </a>
             ))}
           </div>
