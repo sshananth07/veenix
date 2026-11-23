@@ -26,6 +26,22 @@ export async function searchIndexMissing(collection = "search_entries") {
   return found.length === 0;
 }
 
+/** Creates or updates the index. With wait, returns once it answers queries (new indexes take a few seconds to build). */
+export async function ensureSearchIndex(wait = false) {
+  const coll = mongoose.connection.collection("search_entries");
+  if (!(await mongoose.connection.db!.listCollections({ name: "search_entries" }).hasNext())) await mongoose.connection.createCollection("search_entries");
+  if (await searchIndexMissing()) await coll.createSearchIndex({ name: "search_entries", definition: SEARCH_INDEX_DEFINITION });
+  else await coll.updateSearchIndex("search_entries", SEARCH_INDEX_DEFINITION);
+  if (!wait) return;
+  const end = Date.now() + 120_000;
+  while (Date.now() < end) {
+    const [idx] = await coll.listSearchIndexes("search_entries").toArray();
+    if ((idx as { queryable?: boolean } | undefined)?.queryable) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("The search index didn't become queryable within 2 minutes");
+}
+
 type Entry = { kind: SearchKind; refId: Types.ObjectId; projectId: Types.ObjectId | null; title: string; subtitle: string; keywords?: string };
 
 /** Keeps the search entry for a record up to date. Runs after commit; search is derived data. */

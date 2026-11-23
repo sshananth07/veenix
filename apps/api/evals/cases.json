@@ -183,6 +183,30 @@
       "role": "owner",
       "messages": ["get Ali and Muthu to quote the plaster ceiling at Taman Desa Condo"],
       "expect": [{ "name": "propose_request_quotes" }]
+    },
+    {
+      "id": "lead-by-first-name",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["can we open a new project for naveen?"],
+      "expect": [{ "name": "search_records" }],
+      "replyNot": "phone number|lead code"
+    },
+    {
+      "id": "lead-by-full-name",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["suresh pillai is an existing lead, can we create a project based on him?"],
+      "expect": [{ "name": "search_records" }],
+      "replyNot": "phone number|lead code"
+    },
+    {
+      "id": "project-by-informal-name",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["what stage is the aisyah jalan rawang project in?"],
+      "expect": [{ "name": "search_records" }],
+      "reply": "complet"
     }
   ]
 }

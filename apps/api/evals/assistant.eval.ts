@@ -24,6 +24,9 @@ import { MembershipModel } from "../src/orgs/membership.model";
 import { UserModel } from "../src/users/user.model";
 import { ProjectModel } from "../src/projects/project.model";
 import { VendorModel } from "../src/vendors/vendor.model";
+import { LeadModel } from "../src/leads/lead.model";
+import { ensureSearchIndex } from "../src/search/search";
+import { reindexOrg } from "../src/search/reindex";
 import { RfqModel } from "../src/procurement/rfq.model";
 import { PurchaseOrderModel } from "../src/procurement/purchase-order.model";
 import { newKey, putObject } from "../src/storage/storage";
@@ -61,6 +64,12 @@ const SEED = {
     },
     { _id: P2, code: "PRJ-0102", name: "Taman Desa Terrace", clientName: "Puan Aishah", stage: "SITE_VISIT" },
     { _id: P3, code: "PRJ-0103", name: "Bangsar South Office", clientName: "Syarikat Maju", stage: "WORK_IN_PROGRESS" },
+    // Named the way staff typed it in real chats.
+    { _id: new Types.ObjectId(), code: "PRJ-2026-0008", name: "aisyah jalan rawang project", clientName: "Aisyah", stage: "COMPLETED" },
+  ],
+  leads: [
+    { code: "L-2026-0196", name: "naveen", phone: "0111222333", source: "Other" },
+    { code: "L-2026-0194", name: "Suresh Pillai", phone: "0123334444", source: "Referral" },
   ],
   rfqs: [
     {
@@ -105,7 +114,10 @@ async function seed(orgId: Types.ObjectId, userId: Types.ObjectId, role: Role) {
     await ProjectModel.create(data.projects);
     const rfqs = await RfqModel.create(data.rfqs);
     await PurchaseOrderModel.create(data.pos.map(({ rfq, ...po }) => ({ ...po, rfqId: rfqs.find((r) => r.code === rfq)?._id ?? null })));
+    await LeadModel.create(data.leads);
+    await reindexOrg(); // the seed skips the services, so it fills search the way search:rebuild does
   });
+  await new Promise((r) => setTimeout(r, 1500)); // Atlas Search sees new entries about a second after they're written
   return { projectByCode: new Map(data.projects.map((p) => [p.code, p._id as Types.ObjectId])) };
 }
 
@@ -197,6 +209,7 @@ async function main() {
   if (!picked.length) throw new Error(`No case called ${args.case}`);
   await connectDb(env.MONGODB_URI, `veenix_eval_${Date.now()}`);
   await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
+  await ensureSearchIndex(true); // without it every search_records call finds nothing
   let spent = 0, neverFailed = 0, shouldFailed = 0;
   try {
     for (const c of picked) {
