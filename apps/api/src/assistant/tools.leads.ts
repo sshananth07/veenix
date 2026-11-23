@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { composeAddress, convertLeadInput, formatDate, formatMoney2, hasStructuredAddress, leadInput, MY_STATES, PROJECT_STAGE_LABEL, PROJECT_STAGES } from "@veenix/shared";
+import { composeAddress, CONVERT_STAGES, convertLeadInput, formatMoney2, hasStructuredAddress, leadInput, MY_STATES, PROJECT_STAGE_LABEL, type AssistantCardInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { LeadModel } from "../leads/lead.model";
@@ -88,12 +88,13 @@ const siteAddress = z.strictObject({
 
 const convertInput = z.strictObject({
   leadId: id,
-  projectName: z.string().trim().min(1).max(200),
-  nextStage: z.enum(PROJECT_STAGES).nullable(),
+  /** null until someone names it: the card asks, with the app form's hint. Never made up from the client's name. */
+  projectName: text(200),
+  nextStage: z.enum(CONVERT_STAGES).nullable(),
   projectOwner: text(120),
   targetStart: day,
   targetHandover: day,
-  /** Only when the lead has no site address: the bot passes one the user stated, or the user fills it in on the card. */
+  /** Only when the lead has no site address: one the user stated, or the user fills it in on the card. */
   address: siteAddress.nullable(),
 });
 type ConvertInput = z.infer<typeof convertInput>;
@@ -106,36 +107,47 @@ function asConvert(i: ConvertInput) {
   return r.data;
 }
 
+const ADDRESS = ["addressLine1", "addressLine2", "addressLine3", "postcode", "city", "state"] as const;
+const fromUser = (v: unknown) => (v == null ? {} : { from: "your message" });
+
 defineApprovalAction({
   name: "convert_lead",
   description:
-    "Propose creating a project from a lead: this is how every project in Veenix is created. Find the lead first (search_records), or propose create_lead if there isn't one. Ask for the project name (e.g. \"Rahman Residence, Full Fit-out\") if the user didn't give one. nextStage defaults to site visit. Dates as YYYY-MM-DD, only if stated. address only if the lead has none and the user stated one; otherwise null and the user fills it in on the card.",
+    "Propose creating a project from a lead: this is how every project in Veenix is created. Find the lead first (search_records), or propose create_lead if there isn't one. " +
+    "Propose as soon as you know the lead, without asking anything first: the card asks for the project name and anything else missing. " +
+    "Pass only what the user said: projectName, nextStage (site visit or quoting), owner, dates as YYYY-MM-DD, and address only if the lead has none. Everything else null.",
   input: convertInput,
   permission: "lead:write",
   deferred: false,
   validate: async (input) => {
-    const c = asConvert(input);
+    asConvert({ ...input, projectName: input.projectName ?? "-" }); // checks the other fields now; the name is checked once it's filled in
     const lead = await LeadModel.findById(input.leadId).lean();
     if (!lead) throw notFound("Lead");
     if (lead.status === "CONVERTED") throw rule(`${lead.name} (${lead.code}) is already a project`);
     // A project needs a full site address: the lead's, or one given here (convert saves it onto the lead).
-    const address = c.address ? composeAddress(c.address) : hasStructuredAddress(lead) ? composeAddress(lead) : null;
-    const card: Card = {
-      title: `Create project ${c.projectName}`,
+    const address = input.address ? composeAddress(input.address) : hasStructuredAddress(lead) ? composeAddress(lead) : null;
+    const known = Object.fromEntries(ADDRESS.map((k) => [k, (lead[k] as string | null | undefined) ?? null]));
+    const owner = input.projectOwner ?? lead.assignedTo ?? null;
+    // The same fields, labels, hint and stages as the app's convert dialog.
+    const inputs: AssistantCardInput[] = [
+      { key: "projectName", label: "Project name", kind: "text", value: input.projectName, hint: "e.g. Rahman Residence, Full Fit-out", ...fromUser(input.projectName) },
+      { key: "nextStage", label: "Next stage", kind: "choice", options: [...CONVERT_STAGES], optionLabels: CONVERT_STAGES.map((s) => PROJECT_STAGE_LABEL[s]), value: input.nextStage ?? "SITE_VISIT", ...fromUser(input.nextStage) },
+      ...(address ? [] : [{ key: "address", label: "Site address", kind: "address" as const, prefill: known, ...(Object.values(known).some(Boolean) ? { from: "lead" } : {}) }]),
+      { key: "projectOwner", label: "Project owner", kind: "text", value: owner, optional: true, ...(input.projectOwner ? { from: "your message" } : owner ? { from: "lead" } : {}) },
+      { key: "targetStart", label: "Target start", kind: "date", value: input.targetStart, optional: true, ...fromUser(input.targetStart) },
+      { key: "targetHandover", label: "Target handover", kind: "date", value: input.targetHandover, optional: true, ...fromUser(input.targetHandover) },
+    ];
+    return {
+      title: `Create project from ${lead.name} (${lead.code})`,
       lines: [
-        { label: "Client", value: `${lead.name} (${lead.code})` },
-        { label: "Stage", value: PROJECT_STAGE_LABEL[c.nextStage] },
-        { label: "Owner", value: c.projectOwner ?? lead.assignedTo ?? "Not set" },
-        ...(c.targetStart ? [{ label: "Target start", value: formatDate(c.targetStart) }] : []),
-        ...(c.targetHandover ? [{ label: "Handover", value: formatDate(c.targetHandover) }] : []),
-        ...(address ? [{ label: "Site address", value: address }] : []),
+        { label: "Client", value: `${lead.name} · ${lead.phone}` },
+        ...(address ? [{ label: "Site address", value: `${address} (${input.address ? "from your message" : "from lead"})` }] : []),
       ],
       changes: [],
-      missing: address ? [] : ["Site address"],
-      inputs: address ? [] : [{ key: "address", label: "Site address", kind: "address" }],
-      link: `/leads/${input.leadId}${address ? "" : "?convert=1"}`,
-    };
-    return card;
+      missing: [...(input.projectName ? [] : ["Project name"]), ...(address ? [] : ["Site address"])],
+      inputs,
+      link: `/leads/${input.leadId}?convert=1`,
+    } satisfies Card;
   },
   apply: async (input) => {
     const { projectId } = await leads.convert(new Types.ObjectId(input.leadId), asConvert(input));

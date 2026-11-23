@@ -213,8 +213,18 @@ export interface AssistantCardInput {
   /** Prefill, as typed: ringgit "300.00", date "2026-11-05", or one of options. */
   value?: string | null;
   options?: string[];
+  /** What to show for each of options, same order. Without it the options are shown as they are. */
+  optionLabels?: string[];
   /** Optional, filled on the web card only: never shown on WhatsApp, never in what the model proposes. */
   webOnly?: boolean;
+  /** Folded under "More details" and never blocks Approve. Everything else on a card must be filled in. */
+  optional?: boolean;
+  /** Where the prefill came from, shown beside it: "your message", "lead". None for the app's own defaults. */
+  from?: string;
+  /** Placeholder for a text field, the same as the app form's hint. */
+  hint?: string;
+  /** For an address: the parts already known, so only the rest is typed. */
+  prefill?: Partial<Record<"addressLine1" | "addressLine2" | "addressLine3" | "postcode" | "city" | "state", string | null>>;
 }
 export interface AssistantCardDto {
   id: Id; status: "pending" | "applied" | "rejected"; expired: boolean; title: string;

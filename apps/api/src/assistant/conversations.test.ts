@@ -7,9 +7,11 @@ import { Types } from "mongoose";
 import type { AssistantPageInput } from "@veenix/shared";
 import type { RequestContext } from "../common/context";
 import "./tools.project";
+import "./tools.leads";
+import type { Card } from "./pending";
 import { createMessage } from "./llm";
 import { runTurn } from "./turn";
-import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
+import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel, PendingActionModel } from "./models";
 import { ensureSearchIndex, search } from "../search/search";
 import { reindexOrg } from "../search/reindex";
 import { LeadModel } from "../leads/lead.model";
@@ -147,6 +149,15 @@ describe("conversation set", () => {
     const elsewhere = await other("add a progress update with the photos: tiling", [update("tiling")], [say("Added.")]);
     expect(elsewhere.context).not.toContain("sent earlier");
     expect((await as(() => SiteUpdateModel.findOne({ text: "tiling" }).lean()))!.photos).toHaveLength(0);
+  });
+
+  it("convert naveen's lead → the card comes straight away and asks for the name itself (CAP-4)", async () => {
+    const naveen = await as(async () => (await LeadModel.findOne({ code: "L-2026-0196" }).lean())!);
+    const blank = { projectName: null, nextStage: null, projectOwner: null, targetStart: null, targetHandover: null, address: null };
+    const { calls } = await (await chat())("convert naveen's lead into a project", [call("search_records", { query: "naveen" })], [call("propose_convert_lead", { leadId: String(naveen._id), ...blank })], [say("Fill in the card.")]);
+    expect(calls.map((c) => [c.tool, c.isError])).toEqual([["search_records", false], ["propose_convert_lead", false]]);
+    const card = (await as(() => PendingActionModel.findOne({ toolName: "convert_lead" }).sort({ _id: -1 }).lean()))!.card as Card;
+    expect(card.missing).toEqual(["Project name", "Site address"]);
   });
 
   it("aisyah jalan rawang project → finds the project by its informal name", async () => {

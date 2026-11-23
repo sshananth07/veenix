@@ -15,7 +15,7 @@ export function cardText(card: Card) {
     ...card.lines.map((l) => `${l.label}: ${l.value}`),
     ...card.changes.map((c) => `${c.label}: ${c.before} → ${c.after}`),
     // Prefilled card fields, so they can be checked before Approve. Web-only fields (payment references) never go out.
-    ...(card.inputs ?? []).filter((i) => i.value && !i.webOnly).map((i) => `${i.label}: ${i.kind === "money" ? `RM ${i.value}` : i.kind === "date" ? formatDate(i.value!) : i.value}`),
+    ...(card.inputs ?? []).filter((i) => i.value && !i.webOnly).map((i) => `${i.label}: ${i.kind === "money" ? `RM ${i.value}` : i.kind === "date" ? formatDate(i.value!) : i.kind === "choice" ? (i.optionLabels?.[i.options?.indexOf(i.value!) ?? -1] ?? i.value) : i.value}`),
     ...(card.missing.length ? [`Missing: ${card.missing.join(", ")}. Fill these in Veenix.`] : []),
   ].join("\n");
 }

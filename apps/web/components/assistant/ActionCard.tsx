@@ -42,14 +42,92 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
     if (i.kind === "address") return address;
     return termsTotal === 100 && termRows.every((t) => t.label && t.pct >= 1) ? termRows : null;
   };
-  // Web-only fields are optional; every other one must be filled.
-  const edits = inputs.every((i) => i.webOnly || valueOf(i)) ? Object.fromEntries(inputs.map((i) => [i.key, valueOf(i)])) : null;
+  // Web-only and optional fields may stay empty; every other one must be filled.
+  const edits = inputs.every((i) => i.webOnly || i.optional || valueOf(i)) ? Object.fromEntries(inputs.map((i) => [i.key, valueOf(i)])) : null;
+  const shown = inputs.filter((i) => !i.optional), folded = inputs.filter((i) => i.optional);
   const run = (fn: (id: string) => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await fn(card.id);
       setError(r.ok ? null : (r.error ?? "That didn't work"));
       onDone();
     });
+
+  // One card field. "from" says where a prefilled value came from, as text, never by colour alone.
+  const from = (i: AssistantCardInput) => i.from && <span className="block text-xs font-normal text-muted-foreground">from {i.from}</span>;
+  const field = (i: AssistantCardInput) =>
+    i.kind === "address" ? (
+      // Uncontrolled fields, read on every change; Enter doesn't submit anything.
+      <form key={i.key} onChange={(e) => setAddress(readAddress(e.currentTarget))} onSubmit={(e) => e.preventDefault()}>
+        <AddressFields required label={i.label} values={i.prefill} />
+        {from(i)}
+      </form>
+    ) : i.kind === "money" ? (
+      <label key={i.key} className="flex items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1">{i.label}{from(i)}</span>
+        <span className="text-muted-foreground">RM</span>
+        <Input className="h-8 w-32 tabular-nums" inputMode="decimal" placeholder="0.00" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
+      </label>
+    ) : i.kind === "date" ? (
+      <label key={i.key} className="flex items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1">{i.label}{from(i)}</span>
+        <Input type="date" className="h-8 w-40" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
+      </label>
+    ) : i.kind === "choice" ? (
+      <fieldset key={i.key} className="text-sm">
+        <legend className="mb-1.5">{i.label}{from(i)}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {(i.options ?? []).map((o, n) => (
+            <label
+              key={o}
+              className="relative cursor-pointer rounded-md border bg-background px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            >
+              <input type="radio" className="sr-only" name={`${card.id}-${i.key}`} value={o} checked={fields[i.key] === o} onChange={() => setField(i.key, o)} />
+              {i.optionLabels?.[n] ?? o}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    ) : i.kind === "text" && i.hint ? (
+      // A name or title: the whole row, with the app form's hint as the example.
+      <label key={i.key} className="block space-y-1 text-sm">
+        <span className="flex items-baseline justify-between gap-2">
+          {i.label}
+          {i.from && <span className="text-xs text-muted-foreground">from {i.from}</span>}
+        </span>
+        <Input className="h-8 w-full" maxLength={200} placeholder={i.hint} value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
+      </label>
+    ) : i.kind === "text" ? (
+      <label key={i.key} className="flex items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1">
+          {i.label}
+          {i.webOnly && <span className="block text-xs text-muted-foreground">Optional. Not shared with the AI.</span>}
+          {from(i)}
+        </span>
+        <Input className="h-8 w-40" maxLength={120} value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
+      </label>
+    ) : (
+      <div key={i.key} className="space-y-2 text-sm">
+        <p>{i.label}</p>
+        {terms.map((t, n) => (
+          <div key={n} className="flex items-center gap-2">
+            <Input className="h-8 min-w-0 flex-1" aria-label={`Term ${n + 1} name`} placeholder="e.g. Deposit" value={t.label} onChange={(e) => setTerm(n, { label: e.target.value })} />
+            <Input className="h-8 w-16" aria-label={`Term ${n + 1} percent`} inputMode="numeric" placeholder="%" value={t.pct} onChange={(e) => setTerm(n, { pct: e.target.value })} />
+            <span className="text-muted-foreground">%</span>
+            {terms.length > 1 && (
+              <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove term ${n + 1}`} onClick={() => setTerms(terms.filter((_, k) => k !== n))}>
+                <X className="size-3.5" aria-hidden />
+              </Button>
+            )}
+          </div>
+        ))}
+        <div className="flex items-center justify-between">
+          <Button variant="ghost" size="sm" onClick={() => setTerms([...terms, { label: "", pct: "" }])}>
+            <Plus className="size-3.5" aria-hidden /> Add term
+          </Button>
+          <span className={termsTotal === 100 ? "text-muted-foreground" : "text-destructive"}>Total {termsTotal}% of 100%</span>
+        </div>
+      </div>
+    );
 
   return (
     <div className="rounded-xl border bg-background p-4 shadow-xs">
@@ -86,69 +164,14 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
       {inputs.length > 0 && (
         <div className="mt-3 space-y-3 rounded-lg bg-accent/60 p-2.5">
           <p className="text-xs font-medium text-accent-foreground">{edits ? "Check before approving" : "Fill in before approving"}</p>
-          {inputs.map((i) =>
-            i.kind === "address" ? (
-              // Uncontrolled fields, read on every change; Enter doesn't submit anything.
-              <form key={i.key} onChange={(e) => setAddress(readAddress(e.currentTarget))} onSubmit={(e) => e.preventDefault()}>
-                <AddressFields required label={i.label} />
-              </form>
-            ) : i.kind === "money" ? (
-              <label key={i.key} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">{i.label}</span>
-                <span className="text-muted-foreground">RM</span>
-                <Input className="h-8 w-32 tabular-nums" inputMode="decimal" placeholder="0.00" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
-              </label>
-            ) : i.kind === "date" ? (
-              <label key={i.key} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">{i.label}</span>
-                <Input type="date" className="h-8 w-40" value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
-              </label>
-            ) : i.kind === "choice" ? (
-              <fieldset key={i.key} className="text-sm">
-                <legend className="mb-1.5">{i.label}</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {(i.options ?? []).map((o) => (
-                    <label
-                      key={o}
-                      className="relative cursor-pointer rounded-md border bg-background px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted has-checked:border-primary has-checked:bg-primary/10 has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
-                    >
-                      <input type="radio" className="sr-only" name={`${card.id}-${i.key}`} value={o} checked={fields[i.key] === o} onChange={() => setField(i.key, o)} />
-                      {o}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : i.kind === "text" ? (
-              <label key={i.key} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">
-                  {i.label}
-                  {i.webOnly && <span className="block text-xs text-muted-foreground">Optional. Not shared with the AI.</span>}
-                </span>
-                <Input className="h-8 w-40" maxLength={80} value={fields[i.key] ?? ""} onChange={(e) => setField(i.key, e.target.value)} />
-              </label>
-            ) : (
-              <div key={i.key} className="space-y-2 text-sm">
-                <p>{i.label}</p>
-                {terms.map((t, n) => (
-                  <div key={n} className="flex items-center gap-2">
-                    <Input className="h-8 min-w-0 flex-1" aria-label={`Term ${n + 1} name`} placeholder="e.g. Deposit" value={t.label} onChange={(e) => setTerm(n, { label: e.target.value })} />
-                    <Input className="h-8 w-16" aria-label={`Term ${n + 1} percent`} inputMode="numeric" placeholder="%" value={t.pct} onChange={(e) => setTerm(n, { pct: e.target.value })} />
-                    <span className="text-muted-foreground">%</span>
-                    {terms.length > 1 && (
-                      <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove term ${n + 1}`} onClick={() => setTerms(terms.filter((_, k) => k !== n))}>
-                        <X className="size-3.5" aria-hidden />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                <div className="flex items-center justify-between">
-                  <Button variant="ghost" size="sm" onClick={() => setTerms([...terms, { label: "", pct: "" }])}>
-                    <Plus className="size-3.5" aria-hidden /> Add term
-                  </Button>
-                  <span className={termsTotal === 100 ? "text-muted-foreground" : "text-destructive"}>Total {termsTotal}% of 100%</span>
-                </div>
-              </div>
-            ),
+          {shown.map(field)}
+          {folded.length > 0 && (
+            <details className="group text-sm">
+              <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground hover:text-foreground">
+                More details <span className="font-normal">· {folded.map((i) => i.label.toLowerCase()).join(", ")}</span>
+              </summary>
+              <div className="mt-2.5 space-y-3">{folded.map(field)}</div>
+            </details>
           )}
         </div>
       )}
@@ -171,9 +194,10 @@ export function ActionCard({ card, onDone, onDraft }: { card: AssistantCardDto; 
       )}
       {open && (
         <div className="mt-4 flex items-center justify-end gap-2">
-          {card.link && card.missing.length > 0 && inputs.length === 0 && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={card.link}>Open in Veenix</Link>
+          {/* Always there, quietly: the app's own form for anything the card doesn't cover. */}
+          {card.link && (
+            <Button asChild variant="ghost" size="sm" className="mr-auto">
+              <Link href={card.link}>{inputs.length ? "Open full form" : "Open in Veenix"}</Link>
             </Button>
           )}
           <Button variant="outline" size="sm" disabled={pending} onClick={() => run(rejectAssistantAction)}>
