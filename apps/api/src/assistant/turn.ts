@@ -103,12 +103,15 @@ const documentsOf = (attachments: Attachment[]) => attachments.filter((a) => a.k
 /** Stored messages → Responses API input. Model output is replayed exactly as returned; only this turn's photos and documents are sent. */
 async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI.Responses.ResponseInputItem[]> {
   const input: OpenAI.Responses.ResponseInputItem[] = [];
+  // Documents a tool read during this turn. Earlier turns keep only the tool's text.
+  const read = new Map((await AssistantToolCallModel.find({ messageId: current, isError: false, files: { $ne: null } }).select("toolUseId files").lean())
+    .map((c) => [c.toolUseId as string, c.files as { key: string; name: string }[]] as const));
   for (const m of messages) {
     if (m.role === "user") {
       const now = m._id.equals(current);
       const earlier = now ? "" : [
         m.attachments.length ? `[sent ${m.attachments.length} attachment(s)]` : "",
-        documentsOf(m.attachments).map((d) => `[document "${d.name}" is no longer in view]`).join("\n"),
+        ...m.attachments.flatMap((a, i) => (a.kind === "document" ? [`[document "${a.name}" is no longer in view; read_document with ref "attachment:${m._id}:${i}" opens it again]`] : [])),
       ].filter(Boolean).join("\n");
       const said = [m.transcript ? `Heard: ${m.transcript}` : m.text, earlier].filter(Boolean).join("\n");
       const parts = now ? [...await imageParts(m.attachments), ...(await Promise.all(documentsOf(m.attachments).map(documentParts))).flat()] : [];
@@ -116,7 +119,11 @@ async function toInput(messages: Msg[], current: Types.ObjectId): Promise<OpenAI
     } else if (m.role === "context") {
       input.push({ role: "developer", content: m.text });
     } else if (m.items.length) {
-      input.push(...(m.items as OpenAI.Responses.ResponseInputItem[]));
+      for (const item of m.items as OpenAI.Responses.ResponseInputItem[]) {
+        const files = item.type === "function_call_output" ? read.get(item.call_id ?? "") : undefined;
+        if (!files || item.type !== "function_call_output") input.push(item);
+        else input.push({ ...item, output: [{ type: "input_text" as const, text: String(item.output) }, ...(await Promise.all(files.map(documentParts))).flat()] });
+      }
     } else if (m.text) {
       input.push({ role: "assistant", content: m.text });
     }

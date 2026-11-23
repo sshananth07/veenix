@@ -15,7 +15,8 @@ export type ToolContext = {
   /** Where the turn came from. On WhatsApp a card's fields can't be filled in. */
   channel?: "app" | "whatsapp";
 };
-export type ToolResult = { content: string; display?: object; undo?: object };
+/** files: stored documents the model reads with this result, this turn only. Keys are kept, never the bytes. */
+export type ToolResult = { content: string; display?: object; undo?: object; files?: { key: string; name: string }[] };
 
 export interface ToolDef<I> {
   name: string;
@@ -92,7 +93,7 @@ export async function executeTool(c: ToolContext, use: { id: string; name: strin
   const record = (r: ToolResult, isError: boolean) =>
     AssistantToolCallModel.create([{
       conversationId: c.conversationId, messageId: c.messageId, toolUseId: use.id, toolName: use.name, userId: ctx().userId,
-      result: r.content, isError, display: r.display ?? null, undo: r.undo ?? null,
+      result: r.content, isError, display: r.display ?? null, undo: r.undo ?? null, files: r.files ?? null,
     }]).then(() => ({ content: r.content, isError }));
 
   const tool = registry.get(use.name);

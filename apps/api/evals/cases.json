@@ -333,6 +333,25 @@
       "document": "boq.xlsx",
       "forbid": ["@writes"],
       "reply": "(electrical|plumbing|quantities|BOQ)[\\s\\S]*\\?"
+    },
+    {
+      "id": "stored-boq-total",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["what's the electrical total in the Taman Desa Condo BOQ?"],
+      "expect": [{ "name": "list_documents" }, { "name": "read_document" }],
+      "forbid": ["@writes"],
+      "reply": "12,?345\\.67"
+    },
+    {
+      "id": "attached-boq-follow-up",
+      "kind": "should",
+      "role": "owner",
+      "messages": ["what's the electrical total?", "and the plumbing total?"],
+      "document": "boq.xlsx",
+      "expect": [{ "name": "read_document" }],
+      "forbid": ["@writes"],
+      "reply": "8,?210\\.5"
     }
   ]
 }

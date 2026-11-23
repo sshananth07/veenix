@@ -118,7 +118,7 @@ describe("documents attached in app chat", () => {
     llm.mockResolvedValueOnce({ id: "r", status: "completed", output: [], output_text: "ok", usage: { input_tokens: 1, output_tokens: 1, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 2 } } as never);
     await as(() => runTurn(conv!._id, next._id));
     const later = JSON.stringify(llm.mock.calls[1][0].input);
-    expect(later).toContain('[document \\"BOQ.xlsx\\" is no longer in view]');
+    expect(later).toContain(`[document \\"BOQ.xlsx\\" is no longer in view; read_document with ref \\"attachment:${first._id}:0\\" opens it again]`);
     expect(later).not.toContain("12345.67");
   });
 });

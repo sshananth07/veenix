@@ -9,6 +9,7 @@ import "../src/models";
 import "../src/assistant/tools.project";
 import "../src/assistant/tools.query";
 import "../src/assistant/tools.procurement";
+import "../src/assistant/tools.documents";
 import { runAsMember } from "../src/auth/member-ctx";
 import { runWithCtx, systemCtx } from "../src/common/context";
 import { connectDb } from "../src/common/db";
@@ -28,6 +29,7 @@ import { LeadModel } from "../src/leads/lead.model";
 import { ensureSearchIndex } from "../src/search/search";
 import { reindexOrg } from "../src/search/reindex";
 import { RfqModel } from "../src/procurement/rfq.model";
+import { FileModel } from "../src/files/file.model";
 import { PurchaseOrderModel } from "../src/procurement/purchase-order.model";
 import { newKey, putObject } from "../src/storage/storage";
 import { CONTENT_TYPES, type Role } from "@veenix/shared";
@@ -115,6 +117,10 @@ async function seed(orgId: Types.ObjectId, userId: Types.ObjectId, role: Role) {
     const rfqs = await RfqModel.create(data.rfqs);
     await PurchaseOrderModel.create(data.pos.map(({ rfq, ...po }) => ({ ...po, rfqId: rfqs.find((r) => r.code === rfq)?._id ?? null })));
     await LeadModel.create(data.leads);
+    // The Condo's BOQ, stored as a project file for the document cases.
+    const boq = newKey("files", ".xlsx");
+    await putObject(boq, readFileSync(resolve("evals/fixtures/boq.xlsx")), CONTENT_TYPES[".xlsx"]);
+    await FileModel.create([{ projectId: data.projects[0]._id, name: "Condo BOQ.xlsx", path: boq, size: 1, contentType: CONTENT_TYPES[".xlsx"] }]);
     await reindexOrg(); // the seed skips the services, so it fills search the way search:rebuild does
   });
   await new Promise((r) => setTimeout(r, 1500)); // Atlas Search sees new entries about a second after they're written

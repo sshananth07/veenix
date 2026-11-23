@@ -43,7 +43,7 @@ export class FilesService {
     return { url: await downloadUrl(found.key, found.name ?? "file") };
   }
 
-  private async locate(kind: DownloadKind | "logo", id?: Id): Promise<{ key: string | null | undefined; name?: string | null } | null> {
+  async locate(kind: DownloadKind | "logo", id?: Id): Promise<{ key: string | null | undefined; name?: string | null } | null> {
     switch (kind) {
       case "logo": {
         const org = await loadOrg();

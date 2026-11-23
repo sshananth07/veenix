@@ -64,6 +64,7 @@ const toolCallSchema = new Schema(
     undo: { type: Mixed, default: null },
     undoneAt: { type: Date, default: null },
     userId: { type: ObjectId, default: null },
+    files: { type: Mixed, default: null }, // { key, name }[]: documents the result carries; turned into file input on the turn it ran
   },
   { collection: "assistant_tool_calls", timestamps: { createdAt: true, updatedAt: false } },
 );

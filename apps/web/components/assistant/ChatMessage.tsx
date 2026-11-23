@@ -13,6 +13,8 @@ const STEP_LABELS: Record<string, string> = {
   search_records: "Searched records",
   get_project: "Read the project",
   get_lead: "Read the lead",
+  list_documents: "Listed the documents",
+  read_document: "Read a document",
   add_lead_note: "Added a lead note",
   list_my_tasks: "Checked your tasks",
   query_records: "Looked up records",
