@@ -51,6 +51,8 @@ export interface ProjectDto {
   budgetMin: Sen | null; budgetMax: Sen | null; campaign: string | null; surveyAt: Date | null; photoPath: string | null;
   contractValue: Sen; targetStart: Date | null; targetHandover: Date | null; pmName: string | null; siteName: string | null;
   stage: ProjectStage; stageEnteredAt: Date; cancelReason: string | null; createdAt: Date; leadId: Id | null;
+  /** Set by Mark handed over. The defects period (months) dates the retention milestone. */
+  handoverAt: Date | null; defectsMonths: number;
   /** Set while cancelled: when and by whom. Reopen goes back to the stage before. */
   cancelledAt: Date | null; cancelledBy: string | null;
   /** The last automatic stage move while it still stands (to === stage), for the notice with Undo. */
@@ -94,7 +96,7 @@ export interface QuotationLineDto {
   id: Id; bomItemId: Id | null; workItemName: string | null; workPackage: string; qty: number; unit: string;
   bomCost: Sen; markupPct: number; clientPrice: Sen; seq: number;
 }
-export interface QuotationTermDto { id: Id; seq: number; name: string; trigger: string; pct: number }
+export interface QuotationTermDto { id: Id; seq: number; name: string; trigger: string; pct: number; retention: boolean }
 export interface QuotationEventDto { id: Id; type: string; note: string | null; createdAt: Date }
 export interface QuotationDto {
   id: Id; code: string; revision: number; projectId: Id; status: QuotationStatus; createdAt: Date; sentAt: Date | null;
@@ -118,6 +120,8 @@ export interface VariationOrderDto {
   closedAt: Date | null; closedReason: string | null;
 }
 export interface PaymentMilestoneDto { id: Id; projectId: Id; seq: number; name: string; trigger: string; pct: number | null; amount: Sen; status: MilestoneStatus;
+  /** The retention held back for the defects period; dueDate is set from the handover. */
+  retention: boolean; dueDate: Date | null;
   /** Received so far, SST included. Null on milestones paid before part payments existed. */
   paidAmount: Sen | null;
 }

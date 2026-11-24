@@ -1,6 +1,6 @@
-import { Controller, Post } from "@nestjs/common";
+import { Controller, Post, Put } from "@nestjs/common";
 import { Types } from "mongoose";
-import { clientPaymentInput, scheduleInput } from "@veenix/shared";
+import { clientPaymentInput, milestoneRetentionInput, scheduleInput } from "@veenix/shared";
 import { Can } from "../common/decorators";
 import { OidParam } from "../common/oid";
 import { ZBody } from "../common/zod";
@@ -14,6 +14,7 @@ export class BillingController {
   constructor(private readonly billing: BillingService) {}
 
   @Can("billing:write") @Post("projects/:id/payment-schedule") schedule(@OidParam("id") id: Id, @ZBody(scheduleInput) b: Parameters<BillingService["createSchedule"]>[1]) { return this.billing.createSchedule(id, b); }
+  @Can("billing:write") @Put("milestones/:milestoneId/retention") retention(@OidParam("milestoneId") id: Id, @ZBody(milestoneRetentionInput) b: Parameters<BillingService["setRetention"]>[1]) { return this.billing.setRetention(id, b); }
   @Can("billing:write") @Post("milestones/:milestoneId/invoice") invoice(@OidParam("milestoneId") id: Id) { return this.billing.generateInvoice(id); }
   @Can("billing:mark_paid") @Post("invoices/:id/payments") pay(@OidParam("id") id: Id, @ZBody(clientPaymentInput) b: Parameters<BillingService["recordPayment"]>[1]) { return this.billing.recordPayment(id, b); }
   @Can("billing:mark_paid") @Post("invoices/:id/payments/:paymentId/reverse") reverse(@OidParam("id") id: Id, @OidParam("paymentId") paymentId: Id) { return this.billing.reversePayment(id, paymentId); }

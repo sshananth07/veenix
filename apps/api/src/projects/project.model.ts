@@ -33,6 +33,8 @@ const milestoneSchema = new Schema({
   amount: sen(),
   status: { type: String, enum: MILESTONE_STATUSES, default: "NOT_YET_DUE" },
   paidAmount: senOrNull(), // mirrors its invoice's payments, so totals need no join
+  retention: { type: Boolean, default: false }, // held back for the defects period
+  dueDate: { type: Date, default: null }, // set for retention from the handover
   invoiceId: { type: ObjectId, default: null },
 });
 
@@ -60,6 +62,8 @@ const projectSchema = new Schema(
     stage: { type: String, enum: PROJECT_STAGES, default: "SITE_VISIT" },
     stageEnteredAt: { type: Date, default: () => new Date() },
     cancelReason: text(),
+    handoverAt: { type: Date, default: null },
+    defectsMonths: { type: Number, default: 6 },
     // Who cancelled and when, and the stage to go back to on Reopen.
     cancelledAt: { type: Date, default: null },
     cancelledBy: text(),

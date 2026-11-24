@@ -33,4 +33,10 @@ describe("getAttention", () => {
     ].sort(attentionOrder);
     expect(rows).toEqual([{ priority: "high", money: true }, { priority: "medium", money: true }, { priority: "high", money: false }, { priority: "low", money: false }]);
   });
+
+  it("reminds on Home when the retention falls due", () => {
+    const retention = (dueDate: string) => getAttention(project([{ name: "Retention release", status: "NOT_YET_DUE", amount: 5_000, retention: true, dueDate: new Date(dueDate), invoice: null }]), { ready: true, blockers: [], priced: 1 } as never, NOW);
+    expect(retention("2026-03-10")[0]).toMatchObject({ title: "Retention due", priority: "high", money: true });
+    expect(retention("2026-03-11")).toEqual([]);
+  });
 });

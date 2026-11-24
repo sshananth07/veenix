@@ -2,7 +2,8 @@
 // contract sum. Shared by the quotation (terms) and the project schedule
 // (milestones) so both are built and validated the same way.
 
-export type TermRow = { name: string; trigger: string; pct: number };
+/** retention: the payment held back until the defects period ends. Its due date follows the handover. */
+export type TermRow = { name: string; trigger: string; pct: number; retention?: boolean };
 
 export const TERM_TEMPLATES: { key: string; label: string; hint: string; rows: TermRow[] }[] = [
   {
@@ -33,7 +34,7 @@ export const TERM_TEMPLATES: { key: string; label: string; hint: string; rows: T
       { name: "M&E complete", trigger: "M&E works done", pct: 30 },
       { name: "Ceiling & tiling done", trigger: "Ceiling and tiling complete", pct: 25 },
       { name: "Handover & keys", trigger: "Handover", pct: 10 },
-      { name: "Retention release", trigger: "6 months after handover (DLP)", pct: 5 },
+      { name: "Retention release", trigger: "6 months after handover (DLP)", pct: 5, retention: true },
     ],
   },
 ];

@@ -16,7 +16,7 @@ const lineSchema = new Schema({
   clientPrice: sen(),
   seq: { type: Number, default: 0 },
 });
-const termSchema = new Schema({ seq: { type: Number, required: true }, name: { type: String, required: true }, trigger: { type: String, default: "-" }, pct: { type: Number, required: true } });
+const termSchema = new Schema({ seq: { type: Number, required: true }, name: { type: String, required: true }, trigger: { type: String, default: "-" }, pct: { type: Number, required: true }, retention: { type: Boolean, default: false } });
 const eventSchema = new Schema({ type: { type: String, required: true }, note: text(), actorId: { type: ObjectId, default: null } }, { timestamps: { createdAt: true, updatedAt: false } });
 
 const quotationSchema = new Schema(

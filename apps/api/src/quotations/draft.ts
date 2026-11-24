@@ -55,7 +55,7 @@ export async function createDraft(project: ProjectDoc, basedOn: QuotationDoc | n
     revision: (last?.revision ?? 0) + 1,
     status: "DRAFT",
     events: [{ type: "CREATED", note: basedOn ? `Revised from Rev ${basedOn.revision}` : null }],
-    terms: (basedOn?.terms ?? []).map((t) => ({ seq: t.seq, name: t.name, trigger: t.trigger, pct: t.pct })),
+    terms: (basedOn?.terms ?? []).map((t) => ({ seq: t.seq, name: t.name, trigger: t.trigger, pct: t.pct, retention: t.retention })),
     discount: basedOn?.discount ?? 0, // a revision keeps the discount; its validity is set again
   });
   fill(draft, project, markupsOf(basedOn), defaultMarkup ?? org.defaultMarkupPct);

@@ -28,3 +28,7 @@ export async function reverseClientPayment(invoiceId: string, paymentId: string)
 export async function submitEinvoice(invoiceId: string): Promise<ActionResult> {
   return refresh(await apiAction(`/invoices/${invoiceId}/einvoice`, { method: "POST" }));
 }
+
+export async function setMilestoneRetention(milestoneId: string, retention: boolean): Promise<ActionResult> {
+  return refresh(await apiAction(`/milestones/${milestoneId}/retention`, { method: "PUT", body: { retention } }));
+}

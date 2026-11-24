@@ -29,3 +29,12 @@ export function toDateInput(value: Date | string | null | undefined): string {
 export function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY_MS);
 }
+
+/** The same Malaysian calendar day `months` later (the month's last day when it's shorter), as a date-input day. */
+export function addMonths(d: Date, months: number): Date {
+  const [y, m, day] = toDateInput(d).split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return target;
+}

@@ -8,6 +8,7 @@ export const clientTerms = z
       name: z.string().trim().min(1, "Every payment term needs a name").max(120),
       trigger: z.string().trim().max(200).transform((v) => v || "-"),
       pct: z.int({ error: "Each term needs a percentage between 1 and 100" }).min(1, "Each term needs a percentage between 1 and 100").max(100, "Each term needs a percentage between 1 and 100"),
+      retention: z.boolean().default(false),
     }),
   )
   .min(1, "Add at least one payment term")

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { bankTransferLine, bomCosts, composeAddress, getAttention, quotationReadiness, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
+import { addMonths, bankTransferLine, bomCosts, composeAddress, toDateInput, getAttention, quotationReadiness, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
@@ -88,6 +88,22 @@ export class ProjectsService {
       await audit("project.stage", "project", project._id, { from: previous.stage, to: stage }, project._id);
       indexProject(project);
       return { previous };
+    });
+  }
+
+  /** Mark handed over: records the date, completes the job and dates each retention milestone from the defects period. */
+  async handover(id: Types.ObjectId, input: { handoverAt: Date; defectsMonths: number }) {
+    await tx(async () => {
+      const project = await loadProject(id);
+      if (toDateInput(input.handoverAt) > toDateInput(new Date())) throw rule("The handover date can't be in the future");
+      if (project.stage === "CANCELLED") throw rule("Reopen the job before marking it handed over");
+      const from = project.stage as ProjectStage;
+      await moveStage(project, "COMPLETED", null);
+      project.set({ handoverAt: input.handoverAt, defectsMonths: input.defectsMonths });
+      for (const m of project.milestones) if (m.retention) m.dueDate = addMonths(input.handoverAt, input.defectsMonths);
+      await project.save();
+      await audit("project.handover", "project", project._id, { from, to: "COMPLETED", handoverAt: input.handoverAt, defectsMonths: input.defectsMonths }, project._id);
+      indexProject(project);
     });
   }
 

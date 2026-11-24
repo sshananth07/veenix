@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { ActionButton } from "@/components/ActionButton";
 import { dismissStageMove, reopenProject, undoStageMove } from "@/actions/projects";
 import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
+import { HandoverDialog } from "@/components/projects/HandoverDialog";
 import { TeamDialog } from "@/components/projects/TeamDialog";
 
 const JOURNEY = ["SITE_VISIT", "QUOTING", "WORK_IN_PROGRESS", "COMPLETED"] as const;
@@ -31,7 +32,7 @@ function stageDetail(stage: Stage, project: ProjectDetail, state: "done" | "curr
       case "QUOTING":
         return { text: signed?.acceptedAt ? `Signed ${formatDate(signed.acceptedAt)}` : first ? `Quoted ${formatDate(first.sentAt ?? first.createdAt)}` : "Done" };
       case "WORK_IN_PROGRESS":
-        return { text: `Handed over ${formatDate(project.stageEnteredAt)}` };
+        return { text: `Handed over ${formatDate(project.handoverAt ?? project.stageEnteredAt)}` };
       case "COMPLETED":
         return { text: `Completed ${formatDate(project.stageEnteredAt)}` };
     }
@@ -191,6 +192,9 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
                   </Link>
                 ) : (
                   <div className={cn("text-xs", current ? "font-medium text-primary" : "text-muted-foreground")}>{detail.text}</div>
+                )}
+                {current && stage === "WORK_IN_PROGRESS" && (
+                  <HandoverDialog projectId={project.id} defectsMonths={project.defectsMonths} checklist={stageChecklist(project, "COMPLETED")} />
                 )}
               </li>
             );

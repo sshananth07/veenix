@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { addDays, formatMoney2, invoicePaid, quotationTotals, splitSstInclusive, toDateInput, type ClientPaymentMethod } from "@veenix/shared";
+import { addDays, addMonths, formatMoney2, invoicePaid, quotationTotals, splitSstInclusive, toDateInput, type ClientPaymentMethod } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { findSub } from "../common/fields";
 import { notFound, rule } from "../common/errors";
@@ -90,6 +90,16 @@ export class BillingService {
       changed({ kind: "project", projectId: String(projectId) });
       return { invoiceId: String(invoice._id) };
     });
+  }
+
+  /** Marks a milestone as the retention held for the defects period (or not). Dated from the handover once there is one. */
+  async setRetention(milestoneId: Id, input: { retention: boolean }) {
+    const project = await loadProjectBy({ "milestones._id": milestoneId }, "Payment milestone");
+    const milestone = findSub(project.milestones, milestoneId)!;
+    milestone.set({ retention: input.retention, dueDate: input.retention && project.handoverAt ? addMonths(project.handoverAt, project.defectsMonths) : null });
+    await project.save();
+    await audit("milestone.retention", "project", project._id, { milestoneId: String(milestoneId), retention: input.retention }, project._id);
+    changed({ kind: "project", projectId: String(project._id) });
   }
 
   /** Records money received against an invoice: the whole balance or part of it. */

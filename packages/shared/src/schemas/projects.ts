@@ -63,3 +63,10 @@ export const bomItemInput = z.strictObject({
   materials: z.array(materialInput).max(100).default([]),
 });
 export type BomItemInput = z.infer<typeof bomItemInput>;
+
+/** Mark handed over: the date the client took the keys (not in the future) and the defects period it starts. */
+export const handoverInput = z.strictObject({
+  handoverAt: z.coerce.date({ error: "Enter the handover date" }),
+  defectsMonths: z.int({ error: "Enter the defects period in months" }).min(0, "Enter the defects period in months").max(60, "The defects period can be up to 60 months"),
+});
+export const milestoneRetentionInput = z.strictObject({ retention: z.boolean() });

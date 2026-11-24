@@ -3,7 +3,7 @@ import type { Blocker } from "./bom";
 import { getPackages } from "./procurement";
 import { formatCurrency, formatDate } from "./format";
 import { quotationExpired } from "./quotation";
-import { mytStartOfDay } from "./time";
+import { mytStartOfDay, toDateInput } from "./time";
 import { OPEN_VO_STATUSES } from "./enums";
 
 export type ProjectTabKey = "overview" | "bom" | "vendors" | "quotation" | "variations" | "payments" | "files";
@@ -108,7 +108,9 @@ export function getAttention(
   if (signed && project.milestones.length === 0)
     items.push({ priority: "high", title: "Set up payment schedule", text: "The quotation is signed. Set up the client payment schedule.", status: "To do", tab: "payments", cta: "Set up schedule" });
   for (const m of project.milestones) {
-    if (m.status === "AWAITING_PAYMENT" && !m.invoice)
+    if (m.retention && m.dueDate && !m.invoice && toDateInput(m.dueDate) <= toDateInput(now))
+      items.push({ priority: "high", title: "Retention due", text: `The defects period has ended. "${m.name}" (${formatCurrency(m.amount)}) fell due on ${formatDate(m.dueDate)}. Raise its invoice.`, status: "Due", tab: "payments", cta: "Raise invoice", money: true });
+    else if (m.status === "AWAITING_PAYMENT" && !m.invoice)
       items.push({ priority: "high", title: "Invoice due", text: `"${m.name}" is due. Raise its invoice.`, status: "Due", tab: "payments", cta: "Raise invoice", money: true });
     if (m.status === "AWAITING_PAYMENT" && m.invoice) {
       const owed = formatCurrency(m.amount - (m.paidAmount ?? 0));

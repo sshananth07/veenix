@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MilestoneScheduleDialog } from "@/components/projects/payments/MilestoneScheduleDialog";
 import { RaiseInvoiceDialog, RecordPaymentDialog, ReversePaymentDialog } from "@/components/projects/payments/PaymentDialogs";
-import { submitEinvoice } from "@/actions/milestones";
+import { setMilestoneRetention, submitEinvoice } from "@/actions/milestones";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
 type Milestone = ProjectDetail["milestones"][number];
@@ -123,7 +123,20 @@ function MilestoneRow({ m, projectId, active, einvoice }: { m: Milestone; projec
   return (
     <tr className={active ? "bg-primary/5" : undefined}>
       <td className="px-5 py-3 font-medium">{m.name}</td>
-      <td className="px-2 py-3 text-xs text-muted-foreground">{m.trigger}</td>
+      <td className="px-2 py-3 text-xs text-muted-foreground">
+        {m.trigger}
+        {m.retention && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800">Retention</span>
+            <span>{m.dueDate ? `Due ${formatDate(m.dueDate)}` : "Due once the defects period after handover ends"}</span>
+          </div>
+        )}
+        {!m.invoice && (
+          <ActionButton variant="link" size="sm" className="h-auto px-0 text-xs" action={setMilestoneRetention.bind(null, m.id, !m.retention)} pendingLabel="Saving...">
+            {m.retention ? "Not retention" : "Mark as retention"}
+          </ActionButton>
+        )}
+      </td>
       <td className="px-2 py-3 text-right tabular-nums">{m.pct != null ? `${m.pct}%` : "-"}</td>
       <td className="px-2 py-3 text-right tabular-nums">
         {formatCurrency(m.amount).replace("RM ", "")}

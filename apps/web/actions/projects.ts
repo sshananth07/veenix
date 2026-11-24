@@ -57,3 +57,13 @@ export async function reopenProject(projectId: string): Promise<ActionResult> {
   revalidatePath(`/projects/${projectId}`);
   return r;
 }
+
+export async function markHandedOver(projectId: string, formData: FormData): Promise<ActionResult> {
+  const r = await apiAction(`/projects/${projectId}/handover`, {
+    method: "POST",
+    // Blank stays undefined: coercing null would read as 1 Jan 1970.
+    body: { handoverAt: str(formData, "handoverAt") || undefined, defectsMonths: Number(str(formData, "defectsMonths")) },
+  });
+  revalidatePath(`/projects/${projectId}`);
+  return r;
+}

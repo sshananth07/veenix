@@ -62,4 +62,17 @@ describe("stage moves forward on its own", () => {
     expect((await read(p._id))!).toMatchObject({ stage: "QUOTING", cancelReason: null, cancelledAt: null });
     await expect(run(() => projects.reopen(p._id))).rejects.toThrow("Only a cancelled job");
   });
+
+  it("Mark handed over completes the job and dates the retention from the defects period", async () => {
+    const p = await priced("WORK_IN_PROGRESS");
+    await run(() => ProjectModel.updateOne({ _id: p._id }, { $set: { milestones: [
+      { seq: 1, name: "Handover", amount: 10_000, status: "NOT_YET_DUE" },
+      { seq: 2, name: "Retention release", amount: 5_000, status: "NOT_YET_DUE", retention: true },
+    ] } }));
+    await expect(run(() => projects.handover(p._id, { handoverAt: new Date(Date.now() + 2 * 86_400_000), defectsMonths: 6 }))).rejects.toThrow("can't be in the future");
+    await run(() => projects.handover(p._id, { handoverAt: new Date("2026-03-01"), defectsMonths: 6 }));
+    const after = (await read(p._id))!;
+    expect(after).toMatchObject({ stage: "COMPLETED", handoverAt: new Date("2026-03-01"), defectsMonths: 6 });
+    expect(after.milestones.map((m) => m.dueDate)).toEqual([null, new Date("2026-09-01")]);
+  });
 });
