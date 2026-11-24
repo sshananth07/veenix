@@ -55,7 +55,7 @@ export class BillingService {
       if (project.milestones.length > 0) throw rule("Payment milestones already exist for this project");
       const signed = await QuotationModel.findOne({ projectId, status: "ACCEPTED" });
       if (!signed) throw rule("Payment milestones are set up once the client has signed a quotation");
-      const total = quotationTotals(signed.lineItems, signed.sstBps).total;
+      const total = quotationTotals(signed.lineItems, signed.sstBps, signed.discount).total;
       signed.set("terms", input.terms.map((t, i) => ({ seq: i + 1, ...t })));
       await signed.save();
       applySchedule(project, input.terms, total);

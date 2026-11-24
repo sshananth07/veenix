@@ -1,6 +1,6 @@
 import { Controller, Delete, Patch, Post, Put } from "@nestjs/common";
 import { Types } from "mongoose";
-import { buildQuotationInput, clientQuestionInput, clientSignedInput, markupInput, projectTaxInput, replyInput, termsInput } from "@veenix/shared";
+import { buildQuotationInput, clientQuestionInput, clientSignedInput, markupInput, projectTaxInput, quotationOfferInput, replyInput, termsInput } from "@veenix/shared";
 import { Can } from "../common/decorators";
 import { OidParam } from "../common/oid";
 import { ZBody } from "../common/zod";
@@ -15,6 +15,7 @@ export class QuotationsController {
 
   @Can("quotation:write") @Post("projects/:id/quotations") build(@OidParam("id") id: Id, @ZBody(buildQuotationInput) b: Parameters<Svc["build"]>[1]) { return this.q.build(id, b); }
   @Can("quotation:write") @Put("projects/:id/tax") tax(@OidParam("id") id: Id, @ZBody(projectTaxInput) b: Parameters<Svc["setTax"]>[1]) { return this.q.setTax(id, b); }
+  @Can("quotation:write") @Put("quotations/:id/offer") offer(@OidParam("id") id: Id, @ZBody(quotationOfferInput) b: Parameters<Svc["setOffer"]>[1]) { return this.q.setOffer(id, b); }
   @Can("quotation:write") @Post("quotations/:id/revisions") revise(@OidParam("id") id: Id) { return this.q.revise(id); }
   @Can("quotation:write") @Delete("quotations/:id") discard(@OidParam("id") id: Id) { return this.q.discard(id); }
   @Can("quotation:write") @Patch("quotation-lines/:lineId") line(@OidParam("lineId") id: Id, @ZBody(markupInput) b: Parameters<Svc["setLineMarkup"]>[1]) { return this.q.setLineMarkup(id, b); }

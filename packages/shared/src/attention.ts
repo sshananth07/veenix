@@ -2,6 +2,7 @@ import type { ProjectCore } from "./dto";
 import type { Blocker } from "./bom";
 import { getPackages } from "./procurement";
 import { formatCurrency, formatDate } from "./format";
+import { quotationExpired } from "./quotation";
 
 export type ProjectTabKey = "overview" | "bom" | "vendors" | "quotation" | "variations" | "payments" | "files";
 
@@ -81,6 +82,8 @@ export function getAttention(
     items.push({ priority: "low", title: "Quotation ready to send", text: `Quotation Rev ${draft.revision} is drafted and ready to send`, status: "Ready", tab: "quotation", cta: "Review and send" });
   if (open?.status === "QUESTIONED")
     items.push({ priority: "medium", title: "Client question to answer", text: `The client asked a question on Rev ${open.revision}. Reply to them or send a revised quotation.`, status: "Reply due", tab: "quotation", cta: "Reply" });
+  else if (open && quotationExpired(open))
+    items.push({ priority: "medium", title: "Quotation past its valid-until date", text: `Rev ${open.revision} was valid until ${formatDate(open.validUntil)}. Follow up with the client, or send a revised quotation.`, status: "Expired", tab: "quotation", cta: "Open" });
   else if (open)
     items.push({ priority: "low", title: "Quotation with client", text: `Rev ${open.revision} has been with the client since ${formatDate(open.sentAt)}`, status: "Awaiting client", tab: "quotation", cta: "Open" });
   if (signed && project.milestones.length === 0)

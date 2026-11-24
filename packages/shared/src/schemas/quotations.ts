@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { optText } from "./common";
+import { dateOrNull, optText } from "./common";
 import { sumIs100 } from "./procurement";
 
 export const clientTerms = z
@@ -24,3 +24,8 @@ export const termsInput = z.strictObject({ terms: clientTerms });
 export const clientQuestionInput = z.strictObject({ comment: z.string().trim().min(3, "Write what the client asked or commented").max(4000) });
 export const replyInput = z.strictObject({ reply: z.string().trim().min(3, "Write the reply you gave the client").max(4000) });
 export const clientSignedInput = z.strictObject({ signedBy: optText(120) });
+/** The draft's discount (sen, off the subtotal before SST) and how long the offer stands. */
+export const quotationOfferInput = z.strictObject({
+  discount: z.int({ error: "Enter a valid discount" }).min(0, "The discount can't be negative"),
+  validUntil: dateOrNull,
+});

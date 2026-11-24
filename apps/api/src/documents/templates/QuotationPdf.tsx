@@ -13,6 +13,8 @@ interface QuotationPdfProps {
     status: string;
     acceptedAt: Date | null;
     signedBy: string | null;
+    discount: number;
+    validUntil: Date | null;
   };
   project: { name: string; clientName: string; siteAddress: string };
   lineItems: { workItemName: string | null; workPackage: string; qty: number; unit: string; bomCost: number; clientPrice: number; seq: number }[];
@@ -21,7 +23,7 @@ interface QuotationPdfProps {
 }
 
 export function QuotationPdf({ company, quotation, project, lineItems, terms, sstBps }: QuotationPdfProps) {
-  const { subtotal, sst, total } = quotationTotals(lineItems, sstBps);
+  const { subtotal, discount, sst, total } = quotationTotals(lineItems, sstBps, quotation.discount);
   const groups = groupByWorkItem(lineItems);
   const sortedTerms = [...terms].sort((a, b) => a.seq - b.seq);
   const termAmounts = allocate(total, sortedTerms);
@@ -41,6 +43,7 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
             { label: "Bill To", value: project.clientName },
             { label: "Project", value: project.name },
             { label: "Site Address", value: project.siteAddress },
+            ...(quotation.validUntil ? [{ label: "Valid Until", value: formatDate(quotation.validUntil) }] : []),
           ]}
         />
 
@@ -78,6 +81,12 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
             <Text style={styles.totalsLabel}>Subtotal</Text>
             <Text style={styles.totalsValue}>{formatCurrency(subtotal)}</Text>
           </View>
+          {discount > 0 && (
+            <View style={styles.totalsRow}>
+              <Text style={styles.totalsLabel}>Discount</Text>
+              <Text style={styles.totalsValue}>{`- ${formatCurrency(discount)}`}</Text>
+            </View>
+          )}
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>{`SST ${sstBps / 100}%`}</Text>
             <Text style={styles.totalsValue}>{formatCurrency(sst)}</Text>

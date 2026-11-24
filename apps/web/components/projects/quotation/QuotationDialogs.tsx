@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MessageCircleQuestion, Reply, Trash2 } from "lucide-react";
-import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordReply, saveQuotationTerms, setProjectTax, updateLineMarkup } from "@/actions/quotation";
+import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordReply, saveQuotationTerms, setProjectTax, setQuotationOffer, updateLineMarkup } from "@/actions/quotation";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { emptyTerm, TermsEditor, termsSum, toFormRows, type TermFormRow } from "@/components/projects/quotation/TermsEditor";
 import { markupToMarginPct } from "@/lib/quotation";
 import { formatCurrency } from "@/lib/utils";
+import { senToInput, toDateInput } from "@veenix/shared";
 
 export function BuildQuotationDialog({ projectId, defaultMarkupPct, lines }: { projectId: string; defaultMarkupPct: number; lines: number }) {
   return (
@@ -44,6 +45,29 @@ export function BulkMarkupDialog({ quotationId, current }: { quotationId: string
     >
       <Field label="Markup on cost (%)" htmlFor="markupPct" required>
         <Input id="markupPct" name="markupPct" type="number" min={0} max={500} defaultValue={current} required />
+      </Field>
+    </FormDialog>
+  );
+}
+
+export function QuotationOfferDialog({ quotationId, discount, validUntil }: { quotationId: string; discount: number; validUntil: string | Date | null }) {
+  return (
+    <FormDialog
+      trigger={
+        <Button variant="outline" size="sm">
+          Discount and validity
+        </Button>
+      }
+      title="Discount and validity"
+      description="The discount comes off the subtotal before SST. Both print on the quotation."
+      submitLabel="Save"
+      action={(fd) => setQuotationOffer(quotationId, fd)}
+    >
+      <Field label="Discount (RM)" htmlFor="discount" hint="Leave blank for no discount.">
+        <Input id="discount" name="discount" inputMode="decimal" defaultValue={discount > 0 ? senToInput(discount) : ""} placeholder="0.00" className="w-40" />
+      </Field>
+      <Field label="Valid until" htmlFor="validUntil" hint="An open quotation past this date is flagged on Home.">
+        <Input id="validUntil" name="validUntil" type="date" defaultValue={toDateInput(validUntil)} className="w-44" />
       </Field>
     </FormDialog>
   );

@@ -115,11 +115,21 @@ export class QuotationsService {
     await saved(q);
   }
 
+  /** The draft's discount and valid-until date. */
+  async setOffer(id: Id, input: { discount: number; validUntil: Date | null }) {
+    const q = await this.draftForEdit(id);
+    const { subtotal } = quotationTotals(q.lineItems, q.sstBps);
+    if (input.discount > subtotal) throw rule("The discount can't be more than the quotation's subtotal");
+    q.set({ discount: input.discount, validUntil: input.validUntil });
+    await saved(q);
+  }
+
   async send(id: Id) {
     await tx(async () => {
       const q = await loadQuotation(id);
       if (q.status !== "DRAFT") throw rule("Only a draft can be sent");
       if (q.lineItems.length === 0) throw rule("There are no priced lines to send");
+      if (q.discount > quotationTotals(q.lineItems, q.sstBps).subtotal) throw rule("The discount is more than the quotation's subtotal. Lower it before sending.");
       if (q.terms.reduce((s, t) => s + t.pct, 0) !== 100) throw rule("Set the payment terms first. They must add up to 100% of the contract sum.");
       const project = await loadProject(q.projectId);
       const readiness = readinessOf(project);
@@ -169,7 +179,7 @@ export class QuotationsService {
       const q = await this.openForClient(id);
       const project = await loadProject(q.projectId);
       const signedBy = input.signedBy ?? project.clientName;
-      const total = quotationTotals(q.lineItems, q.sstBps).total;
+      const total = quotationTotals(q.lineItems, q.sstBps, q.discount).total;
 
       await QuotationModel.deleteMany({ projectId: q.projectId, status: "DRAFT" });
       await QuotationModel.updateMany({ projectId: q.projectId, _id: { $ne: q._id }, status: { $in: OPEN_QUOTATION_STATUSES } }, { $set: { status: "SUPERSEDED" } });

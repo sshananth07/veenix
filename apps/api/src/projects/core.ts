@@ -75,7 +75,7 @@ export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore
         const d = plain<Lean>(q);
         d.lineItems = bySeq(d.lineItems);
         d.terms = bySeq(d.terms);
-        const totals = quotationTotals(d.lineItems, d.sstBps);
+        const totals = quotationTotals(d.lineItems, d.sstBps, d.discount);
         return { ...d, totals, termAmounts: allocate(totals.total, d.terms) };
       }),
       variationOrders: byProject(vos, id).map((v) => {

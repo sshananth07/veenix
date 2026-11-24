@@ -95,6 +95,9 @@ export interface QuotationDto {
   viewedAt: Date | null; acceptedAt: Date | null; signedBy: string | null;
   /** The SST rate this version was priced at, in basis points. */
   sstBps: number;
+  /** Off the lines' subtotal, before SST. */
+  discount: Sen;
+  validUntil: Date | null;
 }
 export interface VariationOrderDto {
   id: Id; code: string; projectId: Id; title: string | null; description: string; reason: string | null; raisedBy: string | null;

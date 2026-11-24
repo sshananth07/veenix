@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { apiAction } from "@/lib/api";
 import { parseTermRows } from "@/lib/paymentTerms";
-import { num, str, type ActionResult } from "@/lib/actionResult";
+import { BAD_AMOUNT, money, num, str, type ActionResult } from "@/lib/actionResult";
 
 // Most quotation actions only know the quotation id, so they refresh every project page.
 const done = async (r: ActionResult) => {
@@ -68,4 +68,10 @@ export async function setProjectTax(projectId: string, formData: FormData): Prom
   if (!firm && pct == null) return { ok: false, error: "Enter the SST rate" };
   const sstBps = firm ? null : Math.round(pct! * 100);
   return apiAction(`/projects/${projectId}/tax`, { method: "PUT", body: { sstBps } }).then(done);
+}
+
+export async function setQuotationOffer(quotationId: string, formData: FormData): Promise<ActionResult> {
+  const discount = money(formData, "discount") ?? 0;
+  if (Number.isNaN(discount)) return { ok: false, error: BAD_AMOUNT };
+  return apiAction(`/quotations/${quotationId}/offer`, { method: "PUT", body: { discount, validUntil: str(formData, "validUntil") || null } }).then(done);
 }

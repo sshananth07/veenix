@@ -28,7 +28,7 @@ export class DashboardService {
       can(ctx().role as Role, "lead:read") ? LeadModel.find().select("-activities").sort({ createdAt: -1 }).lean() : Promise.resolve([]),
       ProjectModel.find({ stage: { $nin: ["COMPLETED", "CANCELLED"] } }).lean(),
       ProjectModel.countDocuments({ stage: "COMPLETED" }),
-      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems sstBps").lean(),
+      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems sstBps discount").lean(),
     ]);
     const { cores } = await buildCores(projects);
 
@@ -71,7 +71,7 @@ export class DashboardService {
         activeProjects: projects.length,
         newProjects7d: projects.filter((p) => p.createdAt >= week).length,
         contractValue,
-        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, q.sstBps).total, 0),
+        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, q.sstBps, q.discount).total, 0),
         collected,
         collectedPct: contractValue > 0 ? Math.round((collected / contractValue) * 100) : 0,
         quotedLeads: leadCounts.QUOTED,
@@ -91,7 +91,7 @@ export class DashboardService {
       VendorModel.find().select("name").lean(),
       PurchaseOrderModel.find().select("vendorId amount status").lean(),
     ]);
-    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps").lean();
+    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps discount").lean();
     const signedByProject = new Map(signed.map((q) => [String(q.projectId), q]));
     const leadById = new Map(leads.map((l) => [String(l._id), l]));
 
@@ -120,7 +120,7 @@ export class DashboardService {
     const margins = signedProjects
       .map((p) => {
         const q = signedByProject.get(String(p._id))!;
-        const totals = quotationTotals(q.lineItems, q.sstBps);
+        const totals = quotationTotals(q.lineItems, q.sstBps, q.discount);
         return { id: String(p._id), name: p.name, cost: totals.cost, contract: totals.total, profit: totals.profit, marginPct: totals.marginPct };
       })
       .sort((a, b) => b.contract - a.contract)

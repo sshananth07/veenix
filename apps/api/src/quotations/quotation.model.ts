@@ -32,6 +32,8 @@ const quotationSchema = new Schema(
     signedBy: text(),
     // The SST rate this version was priced at (basis points). Every total derived from it uses this, never the firm's current rate.
     sstBps: { type: Number, required: true },
+    discount: sen(), // off the lines' subtotal, before SST
+    validUntil: { type: Date, default: null },
     lineItems: { type: [lineSchema], default: [] },
     terms: { type: [termSchema], default: [] },
     events: { type: [eventSchema], default: [] },

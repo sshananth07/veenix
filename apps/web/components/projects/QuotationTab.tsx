@@ -10,7 +10,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StaticMenuItem } from "@/components/ui/StaticMenuItem";
-import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, DiscardDraftMenuItem, ProjectTaxDialog, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
+import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, DiscardDraftMenuItem, ProjectTaxDialog, QuotationOfferDialog, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
 import { QuotationTable } from "@/components/projects/quotation/QuotationTable";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
@@ -128,6 +128,11 @@ export function QuotationTab({
                     <NewVersionAction quotationId={current.id} nextRevision={latest.revision + 1} />
                   </StaticMenuItem>
                 )}
+                {isDraft && (
+                  <StaticMenuItem>
+                    <QuotationOfferDialog quotationId={current.id} discount={current.discount} validUntil={current.validUntil} />
+                  </StaticMenuItem>
+                )}
                 {isDraft && <DiscardDraftMenuItem quotationId={current.id} revision={current.revision} />}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -147,7 +152,7 @@ export function QuotationTab({
         </div>
 
         <div className="grid gap-4 @5xl:grid-cols-3">
-          <SummaryCard totals={totals} sstBps={current.sstBps} />
+          <SummaryCard totals={totals} sstBps={current.sstBps} validUntil={current.validUntil} />
           <TermsCard terms={current.terms} amounts={termAmounts} total={totals.total} />
           {isDraft && !clientView && <PendingActionCard readiness={readiness} termsOk={termsOk} />}
         </div>
@@ -382,7 +387,7 @@ function Timeline({ quotation }: { quotation: Quotation }) {
   );
 }
 
-function SummaryCard({ totals, sstBps }: { totals: ReturnType<typeof quotationTotals>; sstBps: number }) {
+function SummaryCard({ totals, sstBps, validUntil }: { totals: ReturnType<typeof quotationTotals>; sstBps: number; validUntil: Date | string | null }) {
   return (
     <div className="rounded-xl border bg-card p-5 shadow-xs">
       <h3 className="mb-3 font-semibold">Quotation Summary</h3>
@@ -391,6 +396,12 @@ function SummaryCard({ totals, sstBps }: { totals: ReturnType<typeof quotationTo
           <dt className="text-muted-foreground">Work item subtotal</dt>
           <dd className="tabular-nums">{formatCurrency(totals.subtotal)}</dd>
         </div>
+        {totals.discount > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Discount</dt>
+            <dd className="tabular-nums">- {formatCurrency(totals.discount)}</dd>
+          </div>
+        )}
         <div className="flex justify-between">
           <dt className="text-muted-foreground">{`SST ${sstBps / 100}%`}</dt>
           <dd className="tabular-nums">{formatCurrency(totals.sst)}</dd>
@@ -400,6 +411,7 @@ function SummaryCard({ totals, sstBps }: { totals: ReturnType<typeof quotationTo
           <dd className="tabular-nums">{formatCurrency(totals.total)}</dd>
         </div>
       </dl>
+      {validUntil && <p className="mt-3 text-xs text-muted-foreground">Valid until {formatDate(validUntil)}</p>}
     </div>
   );
 }
