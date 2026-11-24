@@ -91,6 +91,8 @@ export interface QuotationEventDto { id: Id; type: string; note: string | null; 
 export interface QuotationDto {
   id: Id; code: string; revision: number; projectId: Id; status: QuotationStatus; createdAt: Date; sentAt: Date | null;
   viewedAt: Date | null; acceptedAt: Date | null; signedBy: string | null;
+  /** The SST rate this version was priced at, in basis points. */
+  sstBps: number;
 }
 export interface VariationOrderDto {
   id: Id; code: string; projectId: Id; title: string | null; description: string; reason: string | null; raisedBy: string | null;
@@ -105,7 +107,7 @@ export interface ClientPaymentDto {
   id: Id; amount: Sen; receivedAt: Date; method: string; reference: string | null; recordedByName: string | null; reversedAt: Date | null;
 }
 export interface InvoiceDto {
-  id: Id; code: string; milestoneId: Id; invoiceDate: Date; dueDate: Date | null; amount: Sen; sstAmount: Sen; status: InvoiceStatus;
+  id: Id; code: string; milestoneId: Id; invoiceDate: Date; dueDate: Date | null; amount: Sen; sstAmount: Sen; sstBps: number; status: InvoiceStatus;
   /** Every payment recorded, reversed ones included, oldest first. */
   payments: ClientPaymentDto[];
   /** Received so far, SST included (reversed payments excluded). */

@@ -30,6 +30,8 @@ const quotationSchema = new Schema(
     viewedAt: { type: Date, default: null },
     acceptedAt: { type: Date, default: null },
     signedBy: text(),
+    // The SST rate this version was priced at (basis points). Every total derived from it uses this, never the firm's current rate.
+    sstBps: { type: Number, required: true },
     lineItems: { type: [lineSchema], default: [] },
     terms: { type: [termSchema], default: [] },
     events: { type: [eventSchema], default: [] },

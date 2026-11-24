@@ -12,6 +12,7 @@
     "db:indexes": "tsx scripts/db-indexes.ts",
     "migrate:sqlite": "tsx scripts/migrate-from-sqlite.ts",
     "search:rebuild": "tsx scripts/search-rebuild.ts",
+    "db:backfill-sst": "tsx scripts/backfill-sst-rate.ts",
     "eval": "tsx evals/assistant.eval.ts"
   },
   "dependencies": {

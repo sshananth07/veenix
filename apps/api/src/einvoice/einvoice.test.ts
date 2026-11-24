@@ -87,7 +87,7 @@ describe("e-invoice jobs", () => {
     if (!(await OrgModel.exists({ _id: org }))) await OrgModel.create({ _id: org, companyName: "Wawasan", createdBy: newId() });
     const milestoneId = newId();
     const [p] = await run(() => ProjectModel.create([{ code: `PRJ-${milestoneId}`, name: "Bangsar condo", clientName: "Aisha", milestones: [{ _id: milestoneId, seq: 1, name: "Deposit", amount: 108_000 }], ...project }]));
-    const [inv] = await run(() => InvoiceModel.create([{ code: `INV-${milestoneId}`, projectId: p._id, milestoneId, amount: 100_000, sstAmount: 8_000, einvoice }]));
+    const [inv] = await run(() => InvoiceModel.create([{ code: `INV-${milestoneId}`, projectId: p._id, milestoneId, amount: 100_000, sstAmount: 8_000, sstBps: 800, einvoice }]));
     return inv._id;
   }
   const einvoiceOf = async (id: unknown) => (await run(() => InvoiceModel.findById(id).lean()))!.einvoice;

@@ -5,7 +5,6 @@ import {
 } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
 import { LeadModel } from "../leads/lead.model";
-import { loadOrg } from "../orgs/org.model";
 import { buildCores } from "../projects/core";
 import { ProjectModel } from "../projects/project.model";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
@@ -25,12 +24,11 @@ export class DashboardService {
     const today = mytStartOfDay(now);
 
     // ponytail: reads every open lead and active project per request; fine up to a few hundred each. Move to counting aggregations when an organization outgrows that.
-    const [leads, projects, completedProjects, signedRecently, org] = await Promise.all([
+    const [leads, projects, completedProjects, signedRecently] = await Promise.all([
       can(ctx().role as Role, "lead:read") ? LeadModel.find().select("-activities").sort({ createdAt: -1 }).lean() : Promise.resolve([]),
       ProjectModel.find({ stage: { $nin: ["COMPLETED", "CANCELLED"] } }).lean(),
       ProjectModel.countDocuments({ stage: "COMPLETED" }),
-      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems").lean(),
-      loadOrg(),
+      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems sstBps").lean(),
     ]);
     const { cores } = await buildCores(projects);
 
@@ -73,7 +71,7 @@ export class DashboardService {
         activeProjects: projects.length,
         newProjects7d: projects.filter((p) => p.createdAt >= week).length,
         contractValue,
-        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, org.sstBps).total, 0),
+        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, q.sstBps).total, 0),
         collected,
         collectedPct: contractValue > 0 ? Math.round((collected / contractValue) * 100) : 0,
         quotedLeads: leadCounts.QUOTED,
@@ -87,14 +85,13 @@ export class DashboardService {
 
   /** Ports the old reports page's numbers. */
   async reports(): Promise<ReportsDto> {
-    const [leads, projects, vendors, pos, org] = await Promise.all([
+    const [leads, projects, vendors, pos] = await Promise.all([
       LeadModel.find().select("status source createdAt").lean(),
       ProjectModel.find().select("name contractValue leadId").lean(),
       VendorModel.find().select("name").lean(),
       PurchaseOrderModel.find().select("vendorId amount status").lean(),
-      loadOrg(),
     ]);
-    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems").lean();
+    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps").lean();
     const signedByProject = new Map(signed.map((q) => [String(q.projectId), q]));
     const leadById = new Map(leads.map((l) => [String(l._id), l]));
 
@@ -122,7 +119,8 @@ export class DashboardService {
 
     const margins = signedProjects
       .map((p) => {
-        const totals = quotationTotals(signedByProject.get(String(p._id))!.lineItems, org.sstBps);
+        const q = signedByProject.get(String(p._id))!;
+        const totals = quotationTotals(q.lineItems, q.sstBps);
         return { id: String(p._id), name: p.name, cost: totals.cost, contract: totals.total, profit: totals.profit, marginPct: totals.marginPct };
       })
       .sort((a, b) => b.contract - a.contract)

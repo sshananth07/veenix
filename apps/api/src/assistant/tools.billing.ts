@@ -2,10 +2,9 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { addDays, CLIENT_PAYMENT_METHODS, clientPaymentInput, formatDate, formatMoney2, invoicePaid, senToInput, splitSstInclusive, toDateInput } from "@veenix/shared";
 import { notFound, rule } from "../common/errors";
-import { BillingService } from "../billing/billing.service";
+import { BillingService, contractSstBps } from "../billing/billing.service";
 import { InvoiceModel } from "../billing/invoice.model";
 import { einvoiceSettings } from "../einvoice/einvoice.settings";
-import { loadOrg } from "../orgs/org.model";
 import { loadProjectBy, ProjectModel } from "../projects/project.model";
 import { defineApprovalAction } from "./pending";
 
@@ -94,8 +93,8 @@ defineApprovalAction({
   deferred: false,
   validate: async ({ milestoneId }) => {
     const { project, milestone } = await milestoneOf(milestoneId);
-    const [org, einvoice] = await Promise.all([loadOrg(), einvoiceSettings()]);
-    const { exSst, sst } = splitSstInclusive(milestone.amount, org.sstBps);
+    const [sstBps, einvoice] = await Promise.all([contractSstBps(project._id), einvoiceSettings()]);
+    const { exSst, sst } = splitSstInclusive(milestone.amount, sstBps);
     return {
       title: `Raise the invoice for "${milestone.name}"`,
       lines: [

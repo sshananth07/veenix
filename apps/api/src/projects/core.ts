@@ -17,7 +17,7 @@ type Lean = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 export function toInvoiceDto(i: Lean): InvoiceDto {
   return {
     id: String(i._id), code: i.code, milestoneId: String(i.milestoneId), invoiceDate: i.invoiceDate, dueDate: i.dueDate,
-    amount: i.amount, sstAmount: i.sstAmount, status: i.status,
+    amount: i.amount, sstAmount: i.sstAmount, sstBps: i.sstBps, status: i.status,
     paidAmount: invoicePaid({ status: i.status, amount: i.amount, sstAmount: i.sstAmount, payments: i.payments }),
     payments: (i.payments ?? []).map((p: Lean) => ({
       id: String(p._id), amount: p.amount, receivedAt: p.receivedAt, method: p.method, reference: p.reference ?? null,
@@ -75,7 +75,7 @@ export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore
         const d = plain<Lean>(q);
         d.lineItems = bySeq(d.lineItems);
         d.terms = bySeq(d.terms);
-        const totals = quotationTotals(d.lineItems, org.sstBps);
+        const totals = quotationTotals(d.lineItems, d.sstBps);
         return { ...d, totals, termAmounts: allocate(totals.total, d.terms) };
       }),
       variationOrders: byProject(vos, id).map((v) => {

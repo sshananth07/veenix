@@ -10,7 +10,6 @@ import { audit } from "../audit/audit";
 import { changed } from "../live/live";
 import { indexEntry } from "../search/search";
 import { applySchedule } from "../billing/schedule";
-import { loadOrg } from "../orgs/org.model";
 import { loadProject } from "../projects/project.model";
 import { QuotationModel, type QuotationDoc } from "./quotation.model";
 import { createDraft, readinessError, readinessOf } from "./draft";
@@ -151,7 +150,7 @@ export class QuotationsService {
       const q = await this.openForClient(id);
       const project = await loadProject(q.projectId);
       const signedBy = input.signedBy ?? project.clientName;
-      const total = quotationTotals(q.lineItems, (await loadOrg()).sstBps).total;
+      const total = quotationTotals(q.lineItems, q.sstBps).total;
 
       await QuotationModel.deleteMany({ projectId: q.projectId, status: "DRAFT" });
       await QuotationModel.updateMany({ projectId: q.projectId, _id: { $ne: q._id }, status: { $in: OPEN_QUOTATION_STATUSES } }, { $set: { status: "SUPERSEDED" } });

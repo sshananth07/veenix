@@ -190,7 +190,7 @@ function TaxInvoiceCard({ project, milestone }: { project: ProjectDetail; milest
           <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">SST breakdown</div>
           <dl className="space-y-1.5">
             <Row label="Taxable amount (RM)" value={formatCurrency(invoice.amount).replace("RM ", "")} />
-            <Row label={`SST ${project.pricing.sstBps / 100}% (RM)`} value={formatCurrency(invoice.sstAmount).replace("RM ", "")} />
+            <Row label={`SST ${invoice.sstBps / 100}% (RM)`} value={formatCurrency(invoice.sstAmount).replace("RM ", "")} />
             <Row label="Total amount (RM)" value={formatCurrency(total).replace("RM ", "")} bold />
           </dl>
         </div>

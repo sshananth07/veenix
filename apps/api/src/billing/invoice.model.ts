@@ -40,6 +40,7 @@ const invoiceSchema = new Schema(
     dueDate: { type: Date, default: null },
     amount: sen(), // before SST
     sstAmount: sen(),
+    sstBps: { type: Number, required: true }, // the rate sstAmount was split at
     status: { type: String, enum: INVOICE_STATUSES, default: "ISSUED" },
     payments: { type: [paymentSchema], default: [] },
     einvoice: { type: einvoiceSchema, default: () => ({}) },

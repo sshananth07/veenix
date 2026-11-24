@@ -61,7 +61,8 @@ export function OverviewTab({
 
   const directCost = Object.values(costs).reduce((s, c) => s + c.cost, 0);
   const collected = project.milestones.reduce((s, m) => s + milestoneCollected(m), 0);
-  const revenue = splitSstInclusive(project.contractValue, project.pricing.sstBps).exSst;
+  const contractSstBps = signed?.sstBps ?? project.pricing.sstBps;
+  const revenue = splitSstInclusive(project.contractValue, contractSstBps).exSst;
   const profit = revenue - directCost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : 0;
   const vendorPaid = project.purchaseOrders.flatMap((p) => p.milestones).reduce((s, m) => s + (m.paidAmount ?? 0), 0);
@@ -180,7 +181,7 @@ export function OverviewTab({
 
         <Card title="Financial summary" icon={CircleDollarSign}>
           <dl className="grid grid-cols-3 divide-x rounded-lg bg-muted/40 py-3 text-sm">
-            <Stat label="Contract value" value={project.contractValue > 0 ? formatCurrency(project.contractValue) : "Not signed"} hint={`incl. ${project.pricing.sstBps / 100}% SST`} muted={project.contractValue === 0} />
+            <Stat label="Contract value" value={project.contractValue > 0 ? formatCurrency(project.contractValue) : "Not signed"} hint={`incl. ${contractSstBps / 100}% SST`} muted={project.contractValue === 0} />
             <Stat label="Direct cost" value={formatCurrency(directCost)} hint="vendors, labour, materials" />
             <Stat
               label="Gross profit"

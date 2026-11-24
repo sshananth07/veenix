@@ -5,6 +5,9 @@ import { InvoiceModel } from "./invoice.model";
 import { ProjectModel } from "../projects/project.model";
 import { QuotationModel } from "../quotations/quotation.model";
 import { OrgModel } from "../orgs/org.model";
+import { QuotationsService } from "../quotations/quotations.service";
+import { DashboardService } from "../dashboard/dashboard.service";
+import { buildCores } from "../projects/core";
 import { asOrg, newId } from "../../test/ctx";
 
 const billing = new BillingService();
@@ -16,7 +19,7 @@ describe("billing and variation orders", () => {
   it("never doubles a VO or a payment, and splits SST from the milestone", async () => {
     await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId() }]);
     const [p] = await run(() => ProjectModel.create([{ code: "PRJ-2026-0001", name: "Condo", clientName: "A", siteAddress: "x", contractValue: 1_080_000, milestones: [{ seq: 1, name: "Deposit", amount: 108_000, status: "AWAITING_PAYMENT" }] }]));
-    await run(() => QuotationModel.create([{ code: "QT-2026-0001", revision: 1, projectId: p._id, status: "ACCEPTED" }]));
+    await run(() => QuotationModel.create([{ code: "QT-2026-0001", revision: 1, sstBps: 800, projectId: p._id, status: "ACCEPTED" }]));
 
     const { id: voId } = await run(() => vos.create(p._id, { title: "Extra socket", description: "Two more points", reason: null, raisedBy: null, amount: 50_000, bomItemId: null, programmeImpact: null, file: null }));
     await run(() => vos.accept(voId));
@@ -61,5 +64,38 @@ describe("billing and variation orders", () => {
     expect((await run(() => ProjectModel.findById(p._id).lean()))!.milestones[0]).toMatchObject({ status: "AWAITING_PAYMENT", invoiceId: expect.anything() });
     expect(invoiceId).toBeTruthy();
     await expect(run(() => billing.generateInvoice(p.milestones[1]._id))).rejects.toThrow("on hold");
+  });
+
+  it("keeps the SST rate each quotation was priced at when the firm rate changes", async () => {
+    const o = newId();
+    const r = <T>(fn: () => Promise<T>) => asOrg(o, fn);
+    await OrgModel.create([{ _id: o, companyName: "T", createdBy: newId(), sstBps: 800 }]);
+    const [p] = await r(() => ProjectModel.create([{ code: "PRJ-2026-0003", name: "Rate", clientName: "C", siteAddress: "z" }]));
+    const [q] = await r(() => QuotationModel.create([{
+      code: "QT-2026-0009", revision: 1, projectId: p._id, status: "SENT", sstBps: 800,
+      lineItems: [{ workPackage: "Tiling", bomCost: 70_000, markupPct: 40, clientPrice: 100_000 }],
+      terms: [{ seq: 1, name: "Deposit", pct: 50 }, { seq: 2, name: "Handover", pct: 50 }],
+    }]));
+    await r(() => new QuotationsService().accept(q._id, { signedBy: null }));
+    await OrgModel.updateOne({ _id: o }, { sstBps: 600 });
+
+    const project = (await r(() => ProjectModel.findById(p._id).lean()))!;
+    expect(project.contractValue).toBe(108_000);
+    const { invoiceId } = await r(() => billing.generateInvoice(project.milestones[0]._id));
+    const inv = (await r(() => InvoiceModel.findById(invoiceId).lean()))!;
+    expect([inv.amount, inv.sstAmount, inv.sstBps]).toEqual([50_000, 4_000, 800]);
+    const { cores: [core] } = await r(() => buildCores([project]));
+    expect(core.quotations[0]).toMatchObject({ sstBps: 800, totals: { total: 108_000 } });
+    expect((await r(() => new DashboardService().reports())).margins[0]).toMatchObject({ contract: 108_000, profit: 30_000 });
+  });
+
+  it("splits a milestone at the firm rate when no quotation is signed", async () => {
+    const o = newId();
+    const r = <T>(fn: () => Promise<T>) => asOrg(o, fn);
+    await OrgModel.create([{ _id: o, companyName: "T", createdBy: newId(), sstBps: 600 }]);
+    const [p] = await r(() => ProjectModel.create([{ code: "PRJ-2026-0004", name: "Legacy", clientName: "D", siteAddress: "w", milestones: [{ seq: 1, name: "Deposit", amount: 106_000, status: "AWAITING_PAYMENT" }] }]));
+    const { invoiceId } = await r(() => billing.generateInvoice(p.milestones[0]._id));
+    const inv = (await r(() => InvoiceModel.findById(invoiceId).lean()))!;
+    expect([inv.amount, inv.sstAmount, inv.sstBps]).toEqual([100_000, 6_000, 600]);
   });
 });

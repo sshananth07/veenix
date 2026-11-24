@@ -20,7 +20,7 @@ async function newProject() {
   if (!(await OrgModel.exists({ _id: org }))) await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId(), defaultMarkupPct: 40 }]);
   return asOwner(async () => {
     const [p] = await ProjectModel.create([{ code: `P-${newId()}`, name: "Taman Desa", clientName: "A", workItems: [{ seq: 1, name: "Flooring" }] }]);
-    await QuotationModel.create([{ code: `QT-${newId()}`, revision: 1, projectId: p._id, status: "DRAFT" }]);
+    await QuotationModel.create([{ code: `QT-${newId()}`, revision: 1, sstBps: 800, projectId: p._id, status: "DRAFT" }]);
     return p._id;
   });
 }
@@ -149,7 +149,7 @@ describe("propose_budget_lines", () => {
   it("an accepted quotation's lines don't change", async () => {
     const p = await newProject();
     const line = { workItemName: "Flooring", workPackage: "Old", qty: 1, unit: "lot", bomCost: 100, markupPct: 40, clientPrice: 140, seq: 0 };
-    await asOwner(() => QuotationModel.create([{ code: `QT-${newId()}`, revision: 0, projectId: p, status: "ACCEPTED", lineItems: [line] }]));
+    await asOwner(() => QuotationModel.create([{ code: `QT-${newId()}`, revision: 0, sstBps: 800, projectId: p, status: "ACCEPTED", lineItems: [line] }]));
     const { id } = await propose(p, { qty: 400, unit: "sq ft", totalSen: 600_000, performedBy: "SELF" });
     await asOwner(() => approve(id));
     const accepted = (await asOwner(() => QuotationModel.findOne({ projectId: p, status: "ACCEPTED" }).lean()))!;

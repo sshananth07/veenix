@@ -141,7 +141,7 @@ export function QuotationTab({
         </div>
 
         <div className="grid gap-4 @5xl:grid-cols-3">
-          <SummaryCard totals={totals} sstBps={project.pricing.sstBps} />
+          <SummaryCard totals={totals} sstBps={current.sstBps} />
           <TermsCard terms={current.terms} amounts={termAmounts} total={totals.total} />
           {isDraft && !clientView && <PendingActionCard readiness={readiness} termsOk={termsOk} />}
         </div>

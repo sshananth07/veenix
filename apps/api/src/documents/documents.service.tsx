@@ -42,7 +42,7 @@ export class DocumentsService {
         if (!q) throw notFound("Quotation");
         const lines = [...q.lineItems].sort((a, b) => a.seq - b.seq);
         const terms = [...q.terms].sort((a, b) => a.seq - b.seq);
-        const buffer = await renderToBuffer(<QuotationPdf company={company} quotation={P(q)} project={P(await project(q.projectId))} lineItems={P(lines)} terms={P(terms)} sstBps={company.sstBps} />);
+        const buffer = await renderToBuffer(<QuotationPdf company={company} quotation={P(q)} project={P(await project(q.projectId))} lineItems={P(lines)} terms={P(terms)} sstBps={q.sstBps} />);
         return { buffer, filename: `${q.code}.pdf`, projectId: q.projectId };
       }
       case "invoice": {
@@ -53,7 +53,7 @@ export class DocumentsService {
         // toInvoiceDto flattens einvoice into the eInvoiceUuid / eInvoiceUrl the template reads.
         const dto = toInvoiceDto(inv);
         const qr = dto.eInvoiceUrl ? await QRCode.toDataURL(dto.eInvoiceUrl, { margin: 0, width: 240 }) : null;
-        const buffer = await renderToBuffer(<InvoicePdf company={company} invoice={P(dto)} qr={qr} milestoneName={milestone?.name ?? ""} project={P(p)} sstBps={company.sstBps} />);
+        const buffer = await renderToBuffer(<InvoicePdf company={company} invoice={P(dto)} qr={qr} milestoneName={milestone?.name ?? ""} project={P(p)} sstBps={inv.sstBps} />);
         return { buffer, filename: `${inv.code}.pdf`, projectId: inv.projectId };
       }
       case "po": {

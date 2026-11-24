@@ -14,8 +14,8 @@ const FOREIGN_BUYER_TIN = "EI00000000020";
 type Address = { addressLine1?: string | null; addressLine2?: string | null; addressLine3?: string | null; postcode?: string | null; city?: string | null; state?: string | null };
 type Project = Address & { name: string; clientName: string; clientPhone?: string | null; clientEmail?: string | null; clientTin?: string | null; clientIdType?: string | null; clientIdNo?: string | null };
 export type InvoiceDocInput = {
-  invoice: { code: string; amount: number; sstAmount: number };
-  org: { companyName: string; sstBps: number };
+  invoice: { code: string; amount: number; sstAmount: number; sstBps: number };
+  org: { companyName: string };
   settings: EinvoiceSettings;
   project: Project;
   milestoneName: string;
@@ -97,7 +97,7 @@ export function buildInvoiceDocument(input: InvoiceDocInput) {
         LineExtensionAmount: rm(invoice.amount),
         TaxTotal: [{
           TaxAmount: rm(tax),
-          TaxSubtotal: [{ TaxableAmount: rm(invoice.amount), TaxAmount: rm(tax), Percent: v(sst ? org.sstBps / 100 : 0), TaxCategory: taxCategory }],
+          TaxSubtotal: [{ TaxableAmount: rm(invoice.amount), TaxAmount: rm(tax), Percent: v(sst ? invoice.sstBps / 100 : 0), TaxCategory: taxCategory }],
         }],
         Item: [{
           CommodityClassification: [{ ItemClassificationCode: v("022", { listID: "CLASS" }) }],

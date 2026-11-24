@@ -22,6 +22,12 @@ type Id = Types.ObjectId;
 const INVOICE_DUE_DAYS = 7;
 type Invoice = NonNullable<Awaited<ReturnType<typeof loadInvoice>>>;
 
+/** The rate a project's milestones are invoiced at: the signed quotation's. Milestones from before quotations stored a rate fall back to the firm's. */
+export async function contractSstBps(projectId: Id) {
+  const signed = await QuotationModel.findOne({ projectId, status: "ACCEPTED" }).select("sstBps").lean();
+  return signed?.sstBps ?? (await loadOrg()).sstBps;
+}
+
 async function loadInvoice(id: Id) {
   const invoice = await InvoiceModel.findById(id);
   if (!invoice) throw notFound("Invoice");
@@ -49,7 +55,7 @@ export class BillingService {
       if (project.milestones.length > 0) throw rule("Payment milestones already exist for this project");
       const signed = await QuotationModel.findOne({ projectId, status: "ACCEPTED" });
       if (!signed) throw rule("Payment milestones are set up once the client has signed a quotation");
-      const total = quotationTotals(signed.lineItems, (await loadOrg()).sstBps).total;
+      const total = quotationTotals(signed.lineItems, signed.sstBps).total;
       signed.set("terms", input.terms.map((t, i) => ({ seq: i + 1, ...t })));
       await signed.save();
       applySchedule(project, input.terms, total);
@@ -68,11 +74,12 @@ export class BillingService {
       if (milestone.invoiceId) return { invoiceId: String(milestone.invoiceId) };
       if (milestone.status === "HELD") throw rule("This milestone is on hold, so it can't be invoiced yet");
 
-      const { exSst, sst } = splitSstInclusive(milestone.amount, (await loadOrg()).sstBps);
+      const sstBps = await contractSstBps(projectId);
+      const { exSst, sst } = splitSstInclusive(milestone.amount, sstBps);
       const now = new Date();
       const [invoice] = await InvoiceModel.create([{
         code: await nextCode("INV"), projectId, milestoneId, invoiceDate: now, dueDate: addDays(now, INVOICE_DUE_DAYS),
-        amount: exSst, sstAmount: sst, status: "ISSUED",
+        amount: exSst, sstAmount: sst, sstBps, status: "ISSUED",
       }]);
       milestone.set({ invoiceId: invoice._id, status: "AWAITING_PAYMENT" });
       await project.save();
