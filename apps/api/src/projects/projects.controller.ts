@@ -13,6 +13,7 @@ export class ProjectsController {
   @Can("project:read") @Get() list() { return this.projects.list(); }
   @Can("project:read") @Get(":id") detail(@OidParam("id") id: Types.ObjectId) { return this.projects.detail(id); }
   @Can("project:write") @Patch(":id") update(@OidParam("id") id: Types.ObjectId, @ZBody(projectUpdateInput) b: ProjectUpdateInput) { return this.projects.update(id, b); }
+  @Can("project:write") @Post(":id/reopen") reopen(@OidParam("id") id: Types.ObjectId) { return this.projects.reopen(id); }
   @Can("project:write") @Post(":id/stage/undo") undoStage(@OidParam("id") id: Types.ObjectId) { return this.projects.undoAutoStage(id); }
   @Can("project:write") @Post(":id/stage/dismiss") dismissStage(@OidParam("id") id: Types.ObjectId) { return this.projects.dismissAutoStage(id); }
   @Can("project:assign") @Put(":id/assignees") assign(@OidParam("id") id: Types.ObjectId, @ZBody(assigneesInput) b: Parameters<ProjectsService["setAssignees"]>[1]) { return this.projects.setAssignees(id, b); }

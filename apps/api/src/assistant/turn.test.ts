@@ -73,7 +73,7 @@ describe("assistant turn", () => {
 
   it("returns all tool results in one message, marking failures", async () => {
     const t = await newTurn();
-    llm.mockResolvedValueOnce(resp([update("a"), call("set_project_stage", { projectId: String(project), stage: "NOPE", cancelReason: null })])).mockResolvedValueOnce(resp([say("ok")]));
+    llm.mockResolvedValueOnce(resp([update("a"), call("set_project_stage", { projectId: String(project), stage: "NOPE", cancelReason: null, confirmed: false })])).mockResolvedValueOnce(resp([say("ok")]));
     await as(() => runTurn(t.conv, t.msg));
     const tool = (await turnMessages(t)).find((m) => m.role === "tool")!;
     expect(tool.items).toHaveLength(2);

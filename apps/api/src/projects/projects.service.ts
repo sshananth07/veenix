@@ -10,8 +10,27 @@ import { MembershipModel } from "../orgs/membership.model";
 import { ctx } from "../common/context";
 import { indexProject } from "../leads/leads.service";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
-import { ProjectModel, loadProject } from "./project.model";
+import { ProjectModel, loadProject, type ProjectDoc } from "./project.model";
+import { UserModel } from "../users/user.model";
 import { buildCores } from "./core";
+
+/** The one way a hand-made stage change is applied: cancelling always needs a reason, and records who and when. */
+async function moveStage(project: ProjectDoc, stage: ProjectStage, cancelReason: string | null) {
+  const from = project.stage as ProjectStage;
+  if (stage === "CANCELLED" && !cancelReason) throw rule("Give a reason for cancelling");
+  if (stage === from) {
+    if (stage === "CANCELLED") project.cancelReason = cancelReason;
+    return;
+  }
+  project.set({ stage, stageEnteredAt: new Date(), stageAuto: null });
+  if (stage === "CANCELLED") {
+    const userId = ctx().userId;
+    const by = userId ? ((await UserModel.findById(userId).select("name").lean())?.name ?? null) : null;
+    project.set({ cancelReason, cancelledAt: new Date(), cancelledBy: by, stageBeforeCancel: from });
+  } else {
+    project.set({ cancelReason: null, cancelledAt: null, cancelledBy: null, stageBeforeCancel: null });
+  }
+}
 
 @Injectable()
 export class ProjectsService {
@@ -48,15 +67,12 @@ export class ProjectsService {
       const { photo, ...fields } = input;
       if (photo === "remove") project.photoPath = null;
       else if (photo) project.photoPath = (await claim(photo, "photos")).path;
-      const from = project.stage;
-      if (fields.stage !== from) project.set({ stageEnteredAt: new Date(), stageAuto: null });
-      project.set({
-        ...fields,
-        siteAddress: composeAddress(fields),
-        cancelReason: fields.stage === "CANCELLED" ? fields.cancelReason : null,
-      });
+      const { stage, cancelReason, ...rest } = fields;
+      const from = project.stage as ProjectStage;
+      project.set({ ...rest, siteAddress: composeAddress(fields) });
+      await moveStage(project, stage, cancelReason);
       await project.save();
-      if (fields.stage !== from) await audit("project.stage", "project", project._id, { from, to: fields.stage, cause: "Edit project" }, project._id);
+      if (stage !== from) await audit("project.stage", "project", project._id, { from, to: stage, cause: "Edit project" }, project._id);
       if (oldPhoto && oldPhoto !== project.photoPath) afterCommit(() => removeObject(oldPhoto));
       indexProject(project);
     });
@@ -67,13 +83,24 @@ export class ProjectsService {
     return tx(async () => {
       const project = await loadProject(id);
       const previous = { stage: project.stage as ProjectStage, cancelReason: project.cancelReason ?? null, stageEnteredAt: project.stageEnteredAt };
-      if (stage === "CANCELLED" && !cancelReason) throw rule("Give a reason for cancelling");
-      if (stage !== project.stage) project.set({ stageEnteredAt: new Date(), stageAuto: null });
-      project.set({ stage, cancelReason: stage === "CANCELLED" ? cancelReason : null });
+      await moveStage(project, stage, cancelReason);
       await project.save();
       await audit("project.stage", "project", project._id, { from: previous.stage, to: stage }, project._id);
       indexProject(project);
       return { previous };
+    });
+  }
+
+  /** Back to the stage the job was at before it was cancelled. */
+  async reopen(id: Types.ObjectId) {
+    await tx(async () => {
+      const project = await loadProject(id);
+      if (project.stage !== "CANCELLED") throw rule("Only a cancelled job can be reopened");
+      const to = (project.stageBeforeCancel ?? "SITE_VISIT") as ProjectStage;
+      project.set({ stage: to, stageEnteredAt: new Date(), cancelReason: null, cancelledAt: null, cancelledBy: null, stageBeforeCancel: null, stageAuto: null });
+      await project.save();
+      await audit("project.stage", "project", project._id, { from: "CANCELLED", to, cause: "Reopened" }, project._id);
+      indexProject(project);
     });
   }
 

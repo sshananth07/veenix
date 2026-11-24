@@ -7,6 +7,7 @@ import { AssistantToolCallModel } from "./models";
 import { SiteUpdateModel } from "../updates/site-update.model";
 import { ProjectModel } from "../projects/project.model";
 import { AuditModel } from "../audit/audit";
+import { OrgModel } from "../orgs/org.model";
 import { asOrg, newId } from "../../test/ctx";
 
 const org = newId(), staff = newId();
@@ -33,9 +34,19 @@ describe("tool registry", () => {
   });
 
   it("refuses a tool the role lacks even if the LLM calls it", async () => {
-    const r = await asStaff(() => executeTool(c(), { id: "t1", name: "set_project_stage", input: { projectId: String(mine), stage: "QUOTING", cancelReason: null } }));
+    const r = await asStaff(() => executeTool(c(), { id: "t1", name: "set_project_stage", input: { projectId: String(mine), stage: "QUOTING", cancelReason: null, confirmed: false } }));
     expect(r).toEqual({ content: "You don't have permission to do that.", isError: true });
     expect((await asOwner(() => ProjectModel.findById(mine).lean()))!.stage).toBe("SITE_VISIT");
+  });
+
+  it("shows the app's complete checklist before completing, and goes ahead once confirmed", async () => {
+    await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId() }]);
+    await asOwner(() => ProjectModel.updateOne({ _id: other }, { $set: { stage: "WORK_IN_PROGRESS", milestones: [{ seq: 1, name: "Handover", amount: 76_300, status: "NOT_YET_DUE" }] } }));
+    const call = (confirmed: boolean) => asOwner(() => executeTool(c(), { id: `t-${confirmed}`, name: "set_project_stage", input: { projectId: String(other), stage: "COMPLETED", cancelReason: null, confirmed } }));
+    expect((await call(false)).content).toMatch(/Not moved yet[\s\S]*1 milestone not invoiced yet \(RM 763\)[\s\S]*No signed quotation/);
+    expect((await asOwner(() => ProjectModel.findById(other).lean()))!.stage).toBe("WORK_IN_PROGRESS");
+    await call(true);
+    expect((await asOwner(() => ProjectModel.findById(other).lean()))!.stage).toBe("COMPLETED");
   });
 
   it("can't reach an unassigned project", async () => {

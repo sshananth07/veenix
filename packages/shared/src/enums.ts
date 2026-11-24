@@ -4,7 +4,7 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export const PROJECT_STAGES = ["SITE_VISIT", "QUOTING", "WORK_IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
 export type ProjectStage = (typeof PROJECT_STAGES)[number];
 
-export const PO_STATUSES = ["ISSUED", "PAID"] as const;
+export const PO_STATUSES = ["ISSUED", "PAID", "CANCELLED"] as const;
 export type PoStatus = (typeof PO_STATUSES)[number];
 
 export const PO_MILESTONE_STATUSES = ["PENDING", "INVOICED", "PAID"] as const;

@@ -60,6 +60,10 @@ const projectSchema = new Schema(
     stage: { type: String, enum: PROJECT_STAGES, default: "SITE_VISIT" },
     stageEnteredAt: { type: Date, default: () => new Date() },
     cancelReason: text(),
+    // Who cancelled and when, and the stage to go back to on Reopen.
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: text(),
+    stageBeforeCancel: { type: String, enum: [...PROJECT_STAGES, null], default: null },
     // The last automatic stage move, so the project can say why and offer Undo. Cleared by any later move.
     stageAuto: {
       type: new Schema({ from: String, to: String, cause: String, at: Date, enteredAt: Date }, { _id: false }),

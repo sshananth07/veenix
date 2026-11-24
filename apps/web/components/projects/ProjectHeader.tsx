@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ArrowRightLeft, Building2, Check, Home, MapPin, X } from "lucide-react";
-import type { MemberDto } from "@veenix/shared";
+import { stageChecklist, type MemberDto } from "@veenix/shared";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { cn, formatDate, toDateInput } from "@/lib/utils";
 import { PROJECT_STAGE_LABEL } from "@/lib/types";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import { ActionButton } from "@/components/ActionButton";
-import { dismissStageMove, undoStageMove } from "@/actions/projects";
+import { dismissStageMove, reopenProject, undoStageMove } from "@/actions/projects";
 import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
 import { TeamDialog } from "@/components/projects/TeamDialog";
 
@@ -98,6 +98,7 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
         <div className="flex items-center gap-2">
         {members && <TeamDialog project={project} members={members} />}
         <EditProjectDialog
+          checklists={{ COMPLETED: stageChecklist(project, "COMPLETED"), CANCELLED: stageChecklist(project, "CANCELLED") }}
           project={{
             id: project.id,
             name: project.name,
@@ -147,8 +148,16 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
       )}
 
       {cancelled ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800">
-          Cancelled{project.cancelReason ? `: ${project.cancelReason}` : ""}
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800">
+          <span className="min-w-0 flex-1">
+            Cancelled
+            {project.cancelledBy ? ` by ${project.cancelledBy}` : ""}
+            {project.cancelledAt ? ` on ${formatDate(project.cancelledAt)}` : ""}
+            {project.cancelReason ? `: ${project.cancelReason}` : ""}
+          </span>
+          <ActionButton size="sm" variant="outline" action={reopenProject.bind(null, project.id)} pendingLabel="Reopening...">
+            Reopen
+          </ActionButton>
         </div>
       ) : (
         <ol className="grid grid-cols-4 rounded-xl border bg-card px-3 py-6 shadow-xs sm:px-6" aria-label="Project stage">

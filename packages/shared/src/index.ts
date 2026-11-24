@@ -16,3 +16,4 @@ export * from "./room";
 export * from "./roomSets";
 export * from "./redirect";
 export * from "./profit";
+export * from "./checklist";

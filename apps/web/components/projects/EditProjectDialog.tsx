@@ -1,6 +1,6 @@
 "use client";
 
-import { senToInput } from "@veenix/shared";
+import { senToInput, type StageChecklist as Checklist } from "@veenix/shared";
 import { useState } from "react";
 import { Building2, CalendarRange, Flag, Pencil, ReceiptText, UserRound, Wallet } from "lucide-react";
 import { updateProject } from "@/actions/projects";
@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PROJECT_STAGES, PROJECT_STAGE_LABEL } from "@/lib/types";
+import { StageChecklist } from "@/components/projects/StageChecklist";
 
 export type ProjectFormValues = {
   id: string;
@@ -54,8 +55,10 @@ function SectionTitle({ icon: Icon, children }: { icon: typeof Building2; childr
   );
 }
 
-export function EditProjectDialog({ project }: { project: ProjectFormValues }) {
+/** `checklists` are the same warnings the app shows wherever a job is completed or cancelled. */
+export function EditProjectDialog({ project, checklists }: { project: ProjectFormValues; checklists: Record<"COMPLETED" | "CANCELLED", Checklist> }) {
   const [stage, setStage] = useState(project.stage);
+  const closing = stage !== project.stage && (stage === "COMPLETED" || stage === "CANCELLED") ? checklists[stage] : null;
   const [removePhoto, setRemovePhoto] = useState(false);
   const [start, setStart] = useState(project.targetStart);
   const [handover, setHandover] = useState(project.targetHandover);
@@ -74,7 +77,7 @@ export function EditProjectDialog({ project }: { project: ProjectFormValues }) {
       }
       presentation="drawer"
       title="Edit project"
-      submitLabel="Save changes"
+      submitLabel={closing ? closing.confirm : "Save changes"}
       action={(fd) => updateProject(project.id, fd)}
       uploadPurpose="photos"
       disabled={datesInvalid || budgetInvalid}
@@ -227,11 +230,12 @@ export function EditProjectDialog({ project }: { project: ProjectFormValues }) {
             <p role="alert" className="self-end text-xs text-amber-700 sm:pb-2">No quotation is signed yet. Work normally starts once the client signs.</p>
           )}
           {stage === "CANCELLED" && (
-            <Field label="Reason for cancelling" htmlFor="cancelReason">
-              <Input id="cancelReason" name="cancelReason" defaultValue={project.cancelReason ?? ""} />
+            <Field label="Reason for cancelling" htmlFor="cancelReason" required>
+              <Input id="cancelReason" name="cancelReason" defaultValue={project.cancelReason ?? ""} required />
             </Field>
           )}
         </div>
+        {closing && <StageChecklist projectId={project.id} checklist={closing} verb={stage === "COMPLETED" ? "completing" : "cancelling"} />}
       </section>
 
       <div className="border-t" />

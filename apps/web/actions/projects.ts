@@ -51,3 +51,9 @@ export async function dismissStageMove(projectId: string): Promise<ActionResult>
   revalidatePath(`/projects/${projectId}`);
   return r;
 }
+
+export async function reopenProject(projectId: string): Promise<ActionResult> {
+  const r = await apiAction(`/projects/${projectId}/reopen`, { method: "POST" });
+  revalidatePath(`/projects/${projectId}`);
+  return r;
+}

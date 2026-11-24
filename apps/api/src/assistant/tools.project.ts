@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, getPackages, MY_TZ, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, taskInput, taskPatchInput, type ProjectStage } from "@veenix/shared";
+import { ASSIGNABLE_ROLES, getPackages, MY_TZ, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, stageChecklist, taskInput, taskPatchInput, type ProjectStage } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
@@ -176,12 +176,20 @@ defineTool({
 
 defineTool({
   name: "set_project_stage",
-  description: "Move a project to another stage. Cancelling needs a reason.",
-  input: z.strictObject({ projectId: id, stage: z.enum(PROJECT_STAGES), cancelReason: z.string().trim().min(1).max(500).nullable() }),
+  description:
+    "Move a project to another stage. Cancelling needs a reason. Completing or cancelling first returns a checklist of open money and paperwork: tell the user, and only if they still want to, call again with confirmed: true.",
+  input: z.strictObject({ projectId: id, stage: z.enum(PROJECT_STAGES), cancelReason: z.string().trim().min(1).max(500).nullable(), confirmed: z.boolean() }),
   permission: "project:write",
   level: "apply",
-  run: async ({ projectId, stage, cancelReason }) => {
-    const { previous } = await projects.setStage(new Types.ObjectId(projectId), stage, cancelReason);
+  run: async ({ projectId, stage, cancelReason, confirmed }) => {
+    const pid = new Types.ObjectId(projectId);
+    if ((stage === "COMPLETED" || stage === "CANCELLED") && !confirmed) {
+      // The same checklist the app shows: warnings, not a block.
+      const check = stageChecklist(await projects.detail(pid), stage);
+      if (check.items.length > 0)
+        return { content: `Not moved yet. Before ${stage === "COMPLETED" ? "completing" : "cancelling"} this job, check with the user:\n${check.items.map((i) => `- ${i.text}`).join("\n")}\nIf they still want to go ahead, call again with confirmed: true.` };
+    }
+    const { previous } = await projects.setStage(pid, stage, cancelReason);
     return { content: `Moved the project from ${previous.stage} to ${stage}.`, undo: { projectId, stage, previous } };
   },
   undo: async (data) => {

@@ -50,4 +50,16 @@ describe("stage moves forward on its own", () => {
     await run(() => projects.setStage(p._id, "WORK_IN_PROGRESS", null));
     await expect(run(() => projects.undoAutoStage(p._id))).rejects.toThrow("nothing to undo");
   });
+
+  it("cancelling needs a reason on every path, records who, and Reopen goes back", async () => {
+    const p = await priced("QUOTING");
+    await expect(run(() => projects.setStage(p._id, "CANCELLED", null))).rejects.toThrow("Give a reason");
+    const form = { ...(await read(p._id))!, stage: "CANCELLED" as const, cancelReason: null, photo: null } as never;
+    await expect(run(() => projects.update(p._id, form))).rejects.toThrow("Give a reason");
+    await run(() => projects.setStage(p._id, "CANCELLED", "Client moved overseas"));
+    expect((await read(p._id))!).toMatchObject({ stage: "CANCELLED", cancelReason: "Client moved overseas", stageBeforeCancel: "QUOTING", cancelledAt: expect.any(Date) });
+    await run(() => projects.reopen(p._id));
+    expect((await read(p._id))!).toMatchObject({ stage: "QUOTING", cancelReason: null, cancelledAt: null });
+    await expect(run(() => projects.reopen(p._id))).rejects.toThrow("Only a cancelled job");
+  });
 });
