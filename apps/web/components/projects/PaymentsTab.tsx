@@ -207,7 +207,19 @@ function TaxInvoiceCard({ project, milestone }: { project: ProjectDetail; milest
                 <PayMethod icon={Building2} label="Bank transfer" sub="RHB / Maybank / CIMB" />
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Bank transfer to {project.name.split(",")[0]}&apos;s account, quoting {invoice.code} as the reference.
+                {project.bankTransfer ? (
+                  <>
+                    {project.bankTransfer}, quoting {invoice.code} as the reference.
+                  </>
+                ) : (
+                  <>
+                    No bank account is saved yet.{" "}
+                    <Link href="/settings" className="font-medium text-primary hover:underline">
+                      Add it in Settings
+                    </Link>{" "}
+                    so invoices tell the client where to pay.
+                  </>
+                )}
               </p>
             </div>
             <RecordPaymentDialog invoice={invoice} milestoneName={milestone.name} trigger={<Button className="w-full">Record payment</Button>} />

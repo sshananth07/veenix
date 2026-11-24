@@ -136,6 +136,8 @@ export interface ProjectDetailDto extends ProjectCore {
   attention: AttentionItem[];
   pricing: { defaultMarkupPct: number; minMarkupPct: number; sstBps: number };
   einvoiceEnabled: boolean;
+  /** How the client pays by bank transfer, from Settings. Null until the firm saves an account number. */
+  bankTransfer: string | null;
 }
 /** GET /v1/projects */
 export type ProjectListItemDto = ProjectDto & { milestones: PaymentMilestoneDto[]; purchaseOrders: PurchaseOrderDto[] };

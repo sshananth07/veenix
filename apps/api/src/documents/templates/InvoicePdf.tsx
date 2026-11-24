@@ -1,10 +1,10 @@
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import { styles } from "./styles";
 import { Letterhead, MetaGrid, Footer } from "./Letterhead";
-import { formatCurrency, formatDate } from "@veenix/shared";
+import { bankTransferLine, formatCurrency, formatDate } from "@veenix/shared";
 
 interface InvoicePdfProps {
-  company: { companyName: string; companyAddress: string; companyReg: string; companyPhone: string; bankName: string; bankAccount: string };
+  company: { companyName: string; companyAddress: string; companyReg: string; companyPhone: string; bankName: string; bankAccountName: string; bankAccount: string };
   invoice: {
     code: string;
     invoiceDate: Date;
@@ -25,6 +25,7 @@ interface InvoicePdfProps {
 
 export function InvoicePdf({ company, invoice, qr, milestoneName, project, sstBps }: InvoicePdfProps) {
   const total = invoice.amount + invoice.sstAmount;
+  const bank = bankTransferLine(company);
 
   return (
     <Document>
@@ -71,8 +72,7 @@ export function InvoicePdf({ company, invoice, qr, milestoneName, project, sstBp
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>How to Pay</Text>
           <Text style={styles.bodyText}>
-            Bank transfer to {company.companyName} — {company.bankName} {company.bankAccount}. Please quote{" "}
-            {invoice.code} as the payment reference. DuitNow QR and FPX also accepted on request.
+            {bank ? `${bank}. ` : ""}Please quote {invoice.code} as the payment reference. DuitNow QR and FPX also accepted on request.
           </Text>
         </View>
 

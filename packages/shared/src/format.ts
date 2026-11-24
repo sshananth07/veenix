@@ -47,3 +47,9 @@ export function formatDateTime(value: Date | string | null | undefined): string 
     minute: "2-digit",
   }).format(d);
 }
+
+/** The invoice's bank transfer instruction, from the firm's Settings. Null until an account number is saved. */
+export function bankTransferLine(org: { companyName: string; bankAccountName: string; bankName: string; bankAccount: string }): string | null {
+  if (!org.bankAccount.trim()) return null;
+  return `Bank transfer to ${org.bankAccountName.trim() || org.companyName}, ${[org.bankName.trim(), org.bankAccount.trim()].filter(Boolean).join(" ")}`;
+}

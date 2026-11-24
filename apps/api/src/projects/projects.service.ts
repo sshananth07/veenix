@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { bomCosts, composeAddress, getAttention, quotationReadiness, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
+import { bankTransferLine, bomCosts, composeAddress, getAttention, quotationReadiness, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
@@ -36,6 +36,7 @@ export class ProjectsService {
       attention: getAttention(core, readiness),
       pricing: { defaultMarkupPct: org.defaultMarkupPct, minMarkupPct: org.minMarkupPct, sstBps: org.sstBps },
       einvoiceEnabled: !!(org.einvoice as { enabled?: boolean } | null)?.enabled,
+      bankTransfer: bankTransferLine(org),
     };
   }
 
