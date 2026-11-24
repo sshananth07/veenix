@@ -256,7 +256,7 @@ defineApprovalAction({
       title: `Record a payment to ${vendor}`,
       lines: [
         { label: "PO", value: `${po.code} · ${po.description}` },
-        { label: "Milestone", value: `${milestone.label} (${formatMoney2(milestone.amount)})` },
+        { label: "Milestone", value: `${milestone.label} (${formatMoney2(milestone.amount)}${milestone.paidAmount ? `, ${formatMoney2(milestone.amount - milestone.paidAmount)} still owed` : ""})` },
         { label: "Paying", value: formatMoney2(paidAmountSen) },
         { label: "Paid on", value: paidDate ? formatDate(paidDate) : "Today" },
         { label: "Method", value: method ?? "Bank Transfer" },

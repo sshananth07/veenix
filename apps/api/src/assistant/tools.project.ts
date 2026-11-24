@@ -47,7 +47,7 @@ defineTool({
           quotes: (k.rfq?.quotes ?? []).map((q) => ({ quoteId: q.id, vendor: q.vendor.name, received: !!q.receivedAt, quotedPriceSen: q.receivedAt ? q.quotedPrice : null })),
           po: !k.po ? null : {
             poId: k.po.id, code: k.po.code, vendor: k.po.vendor.name, amountSen: k.po.amount,
-            milestones: k.po.milestones.map((m) => ({ milestoneId: m.id, label: m.label, pct: m.pct, amountSen: m.amount, status: m.status })),
+            milestones: k.po.milestones.map((m) => ({ milestoneId: m.id, label: m.label, pct: m.pct, amountSen: m.amount, status: m.status, paidSen: m.paidAmount ?? 0, owedSen: m.amount - (m.paidAmount ?? 0) })),
           },
         })),
         assignees: p.assignees.map((a) => ({ userId: a.userId, name: a.name, role: a.role })),

@@ -85,7 +85,7 @@ export function getAttention(
     items.push({
       priority: "high",
       title: "Vendor invoice to pay",
-      text: `${invoicedToPay.length} vendor ${invoicedToPay.length === 1 ? "invoice is" : "invoices are"} ready to pay (${formatCurrency(invoicedToPay.reduce((s, m) => s + m.amount, 0))})`,
+      text: `${invoicedToPay.length} vendor ${invoicedToPay.length === 1 ? "invoice is" : "invoices are"} ready to pay (${formatCurrency(invoicedToPay.reduce((s, m) => s + m.amount - (m.paidAmount ?? 0), 0))} owed)`,
       status: "Ready to pay",
       tab: "vendors",
       cta: "Record payment",

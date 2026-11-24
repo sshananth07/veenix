@@ -1,9 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { allocate, formatCurrency, formatNumber } from "@veenix/shared";
+import { allocate, formatMoney2, formatNumber } from "@veenix/shared";
 import { findSub } from "../common/fields";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
+import { ctx } from "../common/context";
 import { audit } from "../audit/audit";
 import { nextCode } from "../counters/counters";
 import { changed } from "../live/live";
@@ -52,10 +53,11 @@ export function assertTermsEditable(po: { milestones: { status?: string | null }
 }
 
 /** recordPayment's checks, also run by the assistant before it shows a card. */
-export function assertCanPay(milestone: { status?: string | null; amount: number }, paidAmount: number) {
+export function assertCanPay(milestone: { status?: string | null; amount: number; paidAmount?: number | null }, paidAmount: number) {
   if (milestone.status === "PAID") throw rule("This milestone is already paid");
   if (milestone.status !== "INVOICED") throw rule("Attach the vendor's invoice before recording payment");
-  if (paidAmount > milestone.amount) throw rule(`The amount paid can't be more than the milestone amount (${formatCurrency(milestone.amount)})`);
+  const owed = milestone.amount - (milestone.paidAmount ?? 0);
+  if (paidAmount > owed) throw rule(`That's more than the ${formatMoney2(owed)} still owed on this milestone`);
 }
 
 const touched = (projectId: Id) => changed({ kind: "project", projectId: String(projectId) });
@@ -199,10 +201,13 @@ export class ProcurementService {
     await tx(async () => {
       const { po, milestone } = await poWithMilestone(milestoneId);
       assertCanPay(milestone, input.paidAmount);
-      milestone.set({ status: "PAID", paidAmount: input.paidAmount, paidDate: input.paidDate ?? new Date(), method: input.method, bankRef: input.bankRef, paidFrom: input.paidFrom });
+      const paidDate = input.paidDate ?? new Date();
+      const total = (milestone.paidAmount ?? 0) + input.paidAmount;
+      milestone.payments.push({ amount: input.paidAmount, paidDate, method: input.method, bankRef: input.bankRef, paidFrom: input.paidFrom, recordedBy: ctx().userId });
+      milestone.set({ status: total >= milestone.amount ? "PAID" : "INVOICED", paidAmount: total, paidDate, method: input.method, bankRef: input.bankRef, paidFrom: input.paidFrom });
       po.status = po.milestones.every((m) => m.status === "PAID") ? "PAID" : "ISSUED";
       await po.save();
-      await audit("po_milestone.paid", "purchase_order", po._id, { milestoneId: String(milestoneId), paidAmount: input.paidAmount }, po.projectId);
+      await audit("po_milestone.paid", "purchase_order", po._id, { milestoneId: String(milestoneId), paidAmount: input.paidAmount, owed: milestone.amount - total }, po.projectId);
       touched(po.projectId);
     });
   }

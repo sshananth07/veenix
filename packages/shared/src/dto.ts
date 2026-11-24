@@ -77,6 +77,8 @@ export interface PoMilestoneDto {
   id: Id; poId: Id; seq: number; label: string; pct: number; amount: Sen; status: PoMilestoneStatus; invoiceNo: string | null;
   invoiceDate: Date | null; invoicePath: string | null; invoiceName: string | null; paidAmount: Sen | null; paidDate: Date | null;
   method: string | null; bankRef: string | null; paidFrom: string | null;
+  /** Every payment made against it, oldest first. Empty on milestones paid before part payments existed. */
+  payments: { id: Id; amount: Sen; paidDate: Date; method: string; bankRef: string | null }[];
 }
 export interface PurchaseOrderDto {
   id: Id; code: string; projectId: Id; rfqId: Id | null; vendorId: Id; description: string; qty: string; amount: Sen;

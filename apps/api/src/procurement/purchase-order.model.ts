@@ -4,7 +4,20 @@ import { orgIdField, sen, senOrNull, tenantPlugin, text } from "../common/fields
 
 const { ObjectId } = Schema.Types;
 
-// A vendor payment term, its vendor invoice and its payment in one row.
+// One payment to the vendor. A milestone can be paid in parts; each part stays on record.
+const vendorPaymentSchema = new Schema(
+  {
+    amount: sen(),
+    paidDate: { type: Date, required: true },
+    method: { type: String, required: true },
+    bankRef: text(),
+    paidFrom: text(),
+    recordedBy: { type: ObjectId, default: null },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+// A vendor payment term, its vendor invoice and what's been paid against it, in one row.
 const poMilestoneSchema = new Schema({
   seq: { type: Number, required: true },
   label: { type: String, required: true },
@@ -15,11 +28,12 @@ const poMilestoneSchema = new Schema({
   invoiceDate: { type: Date, default: null },
   invoicePath: text(),
   invoiceName: text(),
-  paidAmount: senOrNull(),
+  paidAmount: senOrNull(), // total paid so far; the fields below describe the latest payment
   paidDate: { type: Date, default: null },
   method: text(),
   bankRef: text(),
   paidFrom: text(),
+  payments: { type: [vendorPaymentSchema], default: [] },
 });
 
 const poSchema = new Schema(

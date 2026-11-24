@@ -109,7 +109,7 @@ describe("propose_accept_quote and propose_vendor_payment", () => {
 
   it("a payment above the milestone is refused before a card is shown", async () => {
     const { invoiced } = await seedPo();
-    expect((await pay(invoiced, 260_000)).r).toMatchObject({ isError: true, content: expect.stringContaining("can't be more than the milestone amount") });
+    expect((await pay(invoiced, 260_000)).r).toMatchObject({ isError: true, content: expect.stringContaining("still owed on this milestone") });
   });
 
   it("an approved payment marks the milestone paid", async () => {

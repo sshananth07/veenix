@@ -12,6 +12,7 @@ type Po = ProjectDetail["purchaseOrders"][number];
 const MILESTONE_STATUS: Record<string, { label: string; pill: string }> = {
   PENDING: { label: "Awaiting invoice", pill: "bg-amber-100 text-amber-800" },
   INVOICED: { label: "Invoice in", pill: "bg-blue-100 text-blue-800" },
+  PART_PAID: { label: "Part paid", pill: "bg-sky-100 text-sky-800" },
   PAID: { label: "Paid", pill: "bg-emerald-100 text-emerald-800" },
 };
 
@@ -19,7 +20,7 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
   return (
     <div className="space-y-4">
       {items.map(({ bom, rfq, po }) => {
-        const paid = po.milestones.filter((m) => m.status === "PAID").reduce((s, m) => s + (m.paidAmount ?? 0), 0);
+        const paid = po.milestones.reduce((s, m) => s + (m.paidAmount ?? 0), 0);
         const fullyPaid = po.milestones.length > 0 && po.milestones.every((m) => m.status === "PAID");
         const over = po.amount > bom.estTotal;
         const diff = Math.abs(po.amount - bom.estTotal);
@@ -108,7 +109,8 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                 <>
                   <ul className="divide-y rounded-lg border bg-card">
                     {po.milestones.map((m) => {
-                      const st = MILESTONE_STATUS[m.status] ?? MILESTONE_STATUS.PENDING;
+                      const partPaid = m.status === "INVOICED" && (m.paidAmount ?? 0) > 0;
+                      const st = MILESTONE_STATUS[partPaid ? "PART_PAID" : m.status] ?? MILESTONE_STATUS.PENDING;
                       return (
                         <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                           <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", m.status === "PAID" ? "border-emerald-500 bg-emerald-500 text-white" : m.status === "INVOICED" ? "border-blue-500" : "border-muted-foreground/40")}>
@@ -120,9 +122,13 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                             </div>
                             {m.status === "PAID" ? (
                               <div className="text-xs text-muted-foreground">
-                                Paid {formatDate(m.paidDate)}
+                                {m.payments.length > 1 ? `Paid in ${m.payments.length} parts, last on ${formatDate(m.paidDate)}` : `Paid ${formatDate(m.paidDate)}`}
                                 {m.method ? ` · ${m.method}` : ""}
                                 {m.bankRef ? ` · ${m.bankRef}` : ""}
+                              </div>
+                            ) : partPaid ? (
+                              <div className="text-xs text-muted-foreground">
+                                {formatCurrency(m.paidAmount ?? 0)} paid, {formatCurrency(m.amount - (m.paidAmount ?? 0))} still owed
                               </div>
                             ) : (
                               m.invoiceNo && <div className="text-xs text-muted-foreground">Invoice {m.invoiceNo}</div>

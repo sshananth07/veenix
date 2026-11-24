@@ -287,23 +287,24 @@ export function RecordPaymentDialog({
   payee,
   trigger,
 }: {
-  milestone: { id: string; label: string; amount: number; invoiceNo: string | null };
+  milestone: { id: string; label: string; amount: number; paidAmount: number | null; invoiceNo: string | null };
   payee: string;
   trigger: React.ReactNode;
 }) {
   const [method, setMethod] = useState("Bank Transfer");
+  const owed = milestone.amount - (milestone.paidAmount ?? 0);
   return (
     <FormDialog
       trigger={trigger}
       title={`Record payment: ${milestone.label}`}
-      description={`Paying ${payee} against invoice ${milestone.invoiceNo ?? ""}.`}
+      description={`Paying ${payee} against invoice ${milestone.invoiceNo ?? ""}. ${formatCurrency(owed)} is still owed; pay all of it or part.`}
       submitLabel="Record payment"
       pendingLabel="Recording..."
       action={(fd) => recordMilestonePayment(milestone.id, fd)}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Amount paid (RM)" htmlFor="paidAmount" required>
-          <Input id="paidAmount" name="paidAmount" inputMode="decimal" defaultValue={senToInput(milestone.amount)} required />
+          <Input id="paidAmount" name="paidAmount" inputMode="decimal" defaultValue={senToInput(owed)} required />
         </Field>
         <Field label="Payment date" htmlFor="paidDate" required>
           <Input id="paidDate" name="paidDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />

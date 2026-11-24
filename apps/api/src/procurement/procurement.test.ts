@@ -36,6 +36,17 @@ describe("procurement", () => {
     const m = po.milestones[0];
     await expect(run(() => svc.recordPayment(m._id, { paidAmount: m.amount, paidDate: null, method: "Bank Transfer", bankRef: null, paidFrom: null }))).rejects.toThrow("Attach the vendor's invoice before recording payment");
     await run(() => PurchaseOrderModel.updateOne({ _id: po._id, "milestones._id": m._id }, { $set: { "milestones.$.status": "INVOICED" } }));
-    await expect(run(() => svc.recordPayment(m._id, { paidAmount: m.amount + 1, paidDate: null, method: "Bank Transfer", bankRef: null, paidFrom: null }))).rejects.toThrow("can't be more than the milestone amount");
+    await expect(run(() => svc.recordPayment(m._id, { paidAmount: m.amount + 1, paidDate: null, method: "Bank Transfer", bankRef: null, paidFrom: null }))).rejects.toThrow("still owed on this milestone");
+
+    // Part payments: the balance stays owed until the milestone is paid in full.
+    const pay = (paidAmount: number, bankRef: string) => run(() => svc.recordPayment(m._id, { paidAmount, paidDate: null, method: "Bank Transfer", bankRef, paidFrom: null }));
+    const milestone = async () => (await run(() => PurchaseOrderModel.findById(po._id).lean()))!.milestones[0];
+    await pay(m.amount - 2_000, "TXN-1");
+    expect(await milestone()).toMatchObject({ status: "INVOICED", paidAmount: m.amount - 2_000 });
+    await expect(pay(2_001, "TXN-2")).rejects.toThrow("RM 20.00 still owed");
+    await pay(2_000, "TXN-2");
+    const paid = await milestone();
+    expect([paid.status, paid.paidAmount, paid.payments.map((x) => x.bankRef)]).toEqual(["PAID", m.amount, ["TXN-1", "TXN-2"]]);
+    await expect(pay(1, "TXN-3")).rejects.toThrow("already paid");
   });
 });

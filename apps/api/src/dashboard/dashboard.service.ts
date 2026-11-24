@@ -88,7 +88,7 @@ export class DashboardService {
       LeadModel.find().select("status source createdAt").lean(),
       ProjectModel.find().select("name contractValue leadId").lean(),
       VendorModel.find().select("name").lean(),
-      PurchaseOrderModel.find().select("vendorId amount status").lean(),
+      PurchaseOrderModel.find().select("vendorId amount milestones.paidAmount").lean(),
     ]);
     const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps discount").lean();
     const signedByProject = new Map(signed.map((q) => [String(q.projectId), q]));
@@ -131,7 +131,7 @@ export class DashboardService {
         return {
           id: String(v._id), name: v.name, jobs: mine.length,
           committed: mine.reduce((s, po) => s + po.amount, 0),
-          paid: mine.reduce((s, po) => s + (po.status === "PAID" ? po.amount : 0), 0),
+          paid: mine.reduce((s, po) => s + po.milestones.reduce((a, m) => a + (m.paidAmount ?? 0), 0), 0),
         };
       })
       .filter((v) => v.committed > 0)
