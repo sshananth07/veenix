@@ -34,11 +34,13 @@ const VARIANT_MAP: Record<string, BadgeProps["variant"]> = {
   ACCEPTED: "success",
 
   CLIENT_REVIEW: "warning",
+  REJECTED: "destructive",
+  WITHDRAWN: "outline",
 
   NOT_YET_DUE: "outline",
   AWAITING_PAYMENT: "warning",
   HELD: "secondary",
-  PENDING_SIGNOFF: "warning",
+  PENDING_SIGNOFF: "outline",
 };
 
 const LABEL_MAP: Record<string, string> = {
@@ -74,12 +76,15 @@ const LABEL_MAP: Record<string, string> = {
   QUESTIONED: "Questioned",
   ACCEPTED: "Signed",
 
-  CLIENT_REVIEW: "Client Review",
+  CLIENT_REVIEW: "With client",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
 
   NOT_YET_DUE: "Not Yet Due",
   AWAITING_PAYMENT: "Awaiting Payment",
   HELD: "Held",
-  PENDING_SIGNOFF: "Pending Sign-off",
+  // A signed VO's milestone, not invoiced yet. The status never meant the VO was unsigned.
+  PENDING_SIGNOFF: "Not yet invoiced",
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {

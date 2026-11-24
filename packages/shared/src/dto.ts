@@ -105,6 +105,13 @@ export interface VariationOrderDto {
   id: Id; code: string; projectId: Id; title: string | null; description: string; reason: string | null; raisedBy: string | null;
   amount: Sen; status: VoStatus; raisedAt: Date; bomItemId: Id | null; programmeImpact: string | null;
   attachmentPath: string | null; attachmentName: string | null;
+  /** What the variation costs the firm; null on VOs from before cost was captured. */
+  cost: Sen | null;
+  /** Before SST; null on VOs from before cost and price were captured. */
+  price: Sen | null;
+  signedBy: string | null; signedAt: Date | null;
+  /** Rejected or withdrawn: when, and why if given. */
+  closedAt: Date | null; closedReason: string | null;
 }
 export interface PaymentMilestoneDto { id: Id; projectId: Id; seq: number; name: string; trigger: string; pct: number | null; amount: Sen; status: MilestoneStatus;
   /** Received so far, SST included. Null on milestones paid before part payments existed. */

@@ -4,7 +4,7 @@ import type { ProjectDetail, ProjectTabKey } from "@/lib/projectQuery";
 import type { BomCost, Blocker } from "@veenix/shared";
 import { getAttention, type Priority } from "@/lib/attention";
 import { getPackages } from "@/lib/procurement";
-import { milestoneCollected, splitSstInclusive } from "@veenix/shared";
+import { milestoneCollected, OPEN_VO_STATUSES, splitSstInclusive } from "@veenix/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { addressLines } from "@/lib/address";
 import { cn, daysBetween, formatCurrency, formatDate } from "@/lib/utils";
@@ -75,7 +75,7 @@ export function OverviewTab({
 
   const count = (...stages: string[]) => packages.filter((p) => stages.includes(p.stage)).length;
   const invoicedToPay = project.purchaseOrders.flatMap((p) => p.milestones).filter((m) => m.status === "INVOICED");
-  const pendingVos = project.variationOrders.filter((v) => v.status !== "ACCEPTED");
+  const pendingVos = project.variationOrders.filter((v) => OPEN_VO_STATUSES.includes(v.status));
   const awarded = packages.filter((p) => p.po).length;
 
   const attention = getAttention(project, readiness);

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Types } from "mongoose";
+import { VariationOrderModel } from "../variations/variation-order.model";
 import { BillingService } from "./billing.service";
 import { VariationsService } from "../variations/variations.service";
 import { InvoiceModel } from "./invoice.model";
@@ -21,11 +23,15 @@ describe("billing and variation orders", () => {
     const [p] = await run(() => ProjectModel.create([{ code: "PRJ-2026-0001", name: "Condo", clientName: "A", siteAddress: "x", contractValue: 1_080_000, milestones: [{ seq: 1, name: "Deposit", amount: 108_000, status: "AWAITING_PAYMENT" }] }]));
     await run(() => QuotationModel.create([{ code: "QT-2026-0001", revision: 1, sstBps: 800, projectId: p._id, status: "ACCEPTED" }]));
 
-    const { id: voId } = await run(() => vos.create(p._id, { title: "Extra socket", description: "Two more points", reason: null, raisedBy: null, amount: 50_000, bomItemId: null, programmeImpact: null, file: null }));
-    await run(() => vos.accept(voId));
-    await expect(run(() => vos.accept(voId))).rejects.toThrow("This variation order is already accepted");
+    const { id: voId } = await run(() => vos.create(p._id, { title: "Extra socket", description: "Two more points", reason: null, raisedBy: null, cost: 40_000, price: 50_000, bomItemId: null, programmeImpact: null, file: null }));
+    const oid = new Types.ObjectId(voId);
+    await expect(run(() => vos.accept(oid, { signedBy: null }))).rejects.toThrow("Send the variation order to the client");
+    await run(() => vos.send(oid));
+    await run(() => vos.accept(oid, { signedBy: "Puan Aisyah" }));
+    await expect(run(() => vos.accept(oid, { signedBy: null }))).rejects.toThrow("already signed");
+    expect((await run(() => VariationOrderModel.findById(oid).lean()))).toMatchObject({ amount: 54_000, cost: 40_000, signedBy: "Puan Aisyah" });
     const after = (await run(() => ProjectModel.findById(p._id).lean()))!;
-    expect(after.contractValue).toBe(1_130_000);
+    expect(after.contractValue).toBe(1_134_000);
     expect(after.milestones).toHaveLength(2);
 
     const { invoiceId } = await run(() => billing.generateInvoice(after.milestones[0]._id));
@@ -97,5 +103,32 @@ describe("billing and variation orders", () => {
     const { invoiceId } = await r(() => billing.generateInvoice(p.milestones[0]._id));
     const inv = (await r(() => InvoiceModel.findById(invoiceId).lean()))!;
     expect([inv.amount, inv.sstAmount, inv.sstBps]).toEqual([100_000, 6_000, 600]);
+  });
+
+  it("edits a VO only as a draft; a rejected or withdrawn VO adds nothing to the contract", async () => {
+    const o = newId();
+    const r = <T>(fn: () => Promise<T>) => asOrg(o, fn);
+    await OrgModel.create([{ _id: o, companyName: "T", createdBy: newId() }]);
+    const [p] = await r(() => ProjectModel.create([{ code: "PRJ-2026-0005", name: "VOs", clientName: "E", siteAddress: "v", contractValue: 100_000 }]));
+    await r(() => QuotationModel.create([{ code: "QT-2026-0005", revision: 1, sstBps: 600, projectId: p._id, status: "ACCEPTED" }]));
+    const vo = { title: "Shelf", description: "One more", reason: null, raisedBy: null, cost: 10_000, price: 12_000, bomItemId: null, programmeImpact: null, file: null };
+    const create = async () => new Types.ObjectId((await r(() => vos.create(p._id, vo))).id);
+    const read = (id: Types.ObjectId) => r(() => VariationOrderModel.findById(id).lean());
+
+    const a = await create();
+    await r(() => vos.update(a, { ...vo, cost: 20_000, price: 24_000 }));
+    expect((await read(a))!.amount).toBe(25_440); // 24,000 + 6% SST at the contract's rate
+    await r(() => vos.send(a));
+    await expect(r(() => vos.update(a, vo))).rejects.toThrow("Only a draft");
+    await r(() => vos.reject(a, { reason: "Too dear" }));
+    expect(await read(a)).toMatchObject({ status: "REJECTED", closedReason: "Too dear" });
+    await expect(r(() => vos.accept(a, { signedBy: null }))).rejects.toThrow("Send the variation order");
+
+    const b = await create();
+    await r(() => vos.withdraw(b, { reason: null }));
+    await expect(r(() => vos.withdraw(b, { reason: null }))).rejects.toThrow("can't be withdrawn");
+    const after = (await r(() => ProjectModel.findById(p._id).lean()))!;
+    expect([after.contractValue, after.milestones.length]).toEqual([100_000, 0]);
+    expect((await read(await r(async () => new Types.ObjectId((await vos.create(p._id, { ...vo, cost: 0, price: 50_000 })).id))))!.cost).toBe(0); // no cost, on purpose
   });
 });

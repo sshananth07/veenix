@@ -15,7 +15,9 @@ export type QuotationStatus = (typeof QUOTATION_STATUSES)[number];
 /** Versions that are with the client and waiting on them. */
 export const OPEN_QUOTATION_STATUSES: readonly QuotationStatus[] = ["SENT", "VIEWED", "QUESTIONED"];
 
-export const VO_STATUSES = ["DRAFT", "CLIENT_REVIEW", "ACCEPTED"] as const;
+export const VO_STATUSES = ["DRAFT", "CLIENT_REVIEW", "ACCEPTED", "REJECTED", "WITHDRAWN"] as const;
+/** VOs still waiting on the client or on us; rejected and withdrawn ones are closed. */
+export const OPEN_VO_STATUSES: VoStatus[] = ["DRAFT", "CLIENT_REVIEW"];
 export type VoStatus = (typeof VO_STATUSES)[number];
 
 export const MILESTONE_STATUSES = ["NOT_YET_DUE", "AWAITING_PAYMENT", "PAID", "HELD", "PENDING_SIGNOFF"] as const;

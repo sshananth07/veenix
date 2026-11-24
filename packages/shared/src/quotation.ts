@@ -50,3 +50,9 @@ export function unitPrice(clientPrice: number, qty: number) {
 export function markupToMarginPct(markupPct: number) {
   return (markupPct / (100 + markupPct)) * 100;
 }
+
+/** A VO's amount is SST-inclusive, as it always has been: its price before SST plus SST at the contract's rate. */
+export function voAmount(price: Sen, sstBps: number) {
+  const sst = sstOn(price, sstBps);
+  return { sst, amount: price + sst };
+}

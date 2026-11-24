@@ -4,6 +4,7 @@ import { getPackages } from "./procurement";
 import { formatCurrency, formatDate } from "./format";
 import { quotationExpired } from "./quotation";
 import { mytStartOfDay } from "./time";
+import { OPEN_VO_STATUSES } from "./enums";
 
 export type ProjectTabKey = "overview" | "bom" | "vendors" | "quotation" | "variations" | "payments" | "files";
 
@@ -40,7 +41,7 @@ export function getAttention(
   const open = project.quotations.find((q) => ["SENT", "VIEWED", "QUESTIONED"].includes(q.status));
   const latest = project.quotations[project.quotations.length - 1];
   const invoicedToPay = project.purchaseOrders.flatMap((p) => p.milestones).filter((m) => m.status === "INVOICED");
-  const pendingVos = project.variationOrders.filter((v) => v.status !== "ACCEPTED");
+  const pendingVos = project.variationOrders.filter((v) => OPEN_VO_STATUSES.includes(v.status));
   const items: (Omit<AttentionItem, "money"> & { money?: boolean })[] = [];
 
   if (!signed && !latest && !readiness.ready && readiness.priced === 0) {

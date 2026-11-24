@@ -21,7 +21,8 @@ const PILL = {
   PART_PAID: { label: "Part paid", pill: "bg-sky-100 text-sky-800" },
   PAID: { label: "Paid", pill: "bg-emerald-100 text-emerald-800" },
   HELD: { label: "Held", pill: "bg-slate-200 text-slate-800" },
-  PENDING_SIGNOFF: { label: "Pending sign-off", pill: "bg-amber-100 text-amber-800" },
+  // A signed VO's milestone that hasn't been invoiced yet.
+  PENDING_SIGNOFF: { label: "Not yet invoiced", pill: "bg-muted text-muted-foreground" },
 };
 
 /** The row's status, read from the invoice once there is one. */
