@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
-  addDays, can, daysBetween, formatDate, getAttention, LEAD_SOURCES, LEAD_STATUSES, milestoneCollected, mytStartOfDay, PRIORITY_ORDER, quotationReadiness, quotationTotals,
+  addDays, attentionOrder, can, daysBetween, formatDate, getAttention, LEAD_SOURCES, LEAD_STATUSES, milestoneCollected, mytStartOfDay, quotationReadiness, quotationTotals,
   type DashboardDto, type DashboardRowDto, type LeadStatus, type ReportsDto, type Role,
 } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
@@ -32,7 +32,7 @@ export class DashboardService {
     ]);
     const { cores } = await buildCores(projects);
 
-    const openLeads = leads.filter((l) => l.status !== "CONVERTED");
+    const openLeads = leads.filter((l) => l.status !== "CONVERTED" && l.status !== "LOST");
     const contractValue = projects.reduce((s, p) => s + p.contractValue, 0);
     const collected = projects.reduce((s, p) => s + p.milestones.reduce((a, m) => a + milestoneCollected(m), 0), 0);
 
@@ -41,14 +41,14 @@ export class DashboardService {
     for (const core of cores) {
       for (const a of getAttention(core, quotationReadiness(core.workItems, core.bomItems))) {
         rows.push({
-          key: `${core.id}-${a.title}-${rows.length}`, priority: a.priority, name: core.name, sub: core.code, place: place(core),
+          key: `${core.id}-${a.title}-${rows.length}`, priority: a.priority, money: a.money, name: core.name, sub: core.code, place: place(core),
           title: a.title, text: a.text, status: a.status, target: { kind: "project", id: core.id, tab: a.tab },
         });
       }
     }
     for (const l of openLeads) {
       const id = String(l._id);
-      const base = { name: l.name, sub: l.code, place: place(l), target: { kind: "lead" as const, id } };
+      const base = { name: l.name, sub: l.code, place: place(l), money: false, target: { kind: "lead" as const, id } };
       if (l.status === "NEW") {
         rows.push({ ...base, key: `lead-new-${id}`, priority: "medium", title: "New lead to contact", text: `Enquiry from ${l.source}. Contact them to qualify the job.`, status: "New" });
       }
@@ -60,7 +60,7 @@ export class DashboardService {
         }
       }
     }
-    rows.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+    rows.sort(attentionOrder);
 
     const leadCounts = Object.fromEntries(LEAD_STATUSES.map((s) => [s, leads.filter((l) => l.status === s).length])) as Record<LeadStatus, number>;
     return {
@@ -78,8 +78,7 @@ export class DashboardService {
         completedProjects,
       },
       leadCounts,
-      rows: rows.slice(0, 8),
-      rowsTotal: rows.length,
+      rows,
     };
   }
 

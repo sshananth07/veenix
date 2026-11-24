@@ -172,7 +172,7 @@ export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: D
 
 // ---- Dashboard, reports, search ----------------------------------------------
 export interface DashboardRowDto {
-  key: string; priority: "high" | "medium" | "low"; name: string; sub: string; place: string | null;
+  key: string; priority: "high" | "medium" | "low"; money: boolean; name: string; sub: string; place: string | null;
   title: string; text: string; status: string;
   target: { kind: "project"; id: Id; tab: string } | { kind: "lead"; id: Id };
 }
@@ -183,9 +183,8 @@ export interface DashboardDto {
     contractValue: Sen; signedLast30d: Sen; collected: Sen; collectedPct: number; quotedLeads: number; completedProjects: number;
   };
   leadCounts: Record<LeadStatus, number>;
+  /** Every row waiting on someone, most urgent first. Home shows the first few; See all lists them all. */
   rows: DashboardRowDto[];
-  /** All rows waiting on someone; `rows` holds the most urgent 8. */
-  rowsTotal: number;
 }
 export interface ReportsDto {
   leads: { total: number; converted: number; lost: number; convertedPct: number; winRatePct: number };

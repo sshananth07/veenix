@@ -17,30 +17,17 @@ import {
 import type { DashboardDto } from "@veenix/shared";
 import { api } from "@/lib/api";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { AttentionList } from "@/components/home/AttentionList";
 import type { Priority } from "@/lib/attention";
 import { LEAD_STATUS_LABEL, LEAD_STATUSES, type LeadStatus } from "@/lib/types";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
+const HOME_ROWS = 8;
 
-type Row = {
-  key: string;
-  priority: Priority;
-  name: string;
-  sub: string;
-  place: string | null;
-  title: string;
-  text: string;
-  status: string;
-  href: string;
-};
 
-const PRIORITY_STYLE: Record<Priority, { label: string; dot: string; pill: string }> = {
-  high: { label: "High", dot: "bg-red-100 text-red-600", pill: "bg-red-100 text-red-800" },
-  medium: { label: "Medium", dot: "bg-amber-100 text-amber-600", pill: "bg-amber-100 text-amber-800" },
-  low: { label: "Low", dot: "bg-blue-100 text-blue-600", pill: "bg-blue-100 text-blue-800" },
-};
+
 
 const STATUS_ICON: Record<LeadStatus, typeof UserRound> = {
   NEW: UserRound,
@@ -85,7 +72,6 @@ export default async function HomePage() {
   const completed = k.completedProjects;
   const totalLeads = Object.values(d.leadCounts).reduce((a, b) => a + b, 0);
   const leadCount = (s: LeadStatus) => d.leadCounts[s];
-  const visible: Row[] = d.rows.map((r) => ({ ...r, href: r.target.kind === "lead" ? `/leads/${r.target.id}` : `/projects/${r.target.id}?tab=${r.target.tab}` }));
 
   const kpis = [
     {
@@ -186,10 +172,10 @@ export default async function HomePage() {
               <h2 className="text-lg font-semibold tracking-tight">Needs your attention</h2>
               <p className="text-sm text-muted-foreground">Items that require your action across all projects and leads.</p>
             </div>
-            {d.rowsTotal > 0 && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{d.rowsTotal}</span>}
+            {d.rows.length > 0 && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{d.rows.length}</span>}
           </div>
 
-          {visible.length === 0 ? (
+          {d.rows.length === 0 ? (
             <div className="flex flex-col items-center rounded-lg border border-dashed px-4 py-12 text-center">
               <CheckCircle2 className="h-9 w-9 text-emerald-600" />
               <p className="mt-2 font-medium">{totalLeads === 0 && k.activeProjects === 0 ? "Nothing here yet" : "All caught up"}</p>
@@ -205,53 +191,19 @@ export default async function HomePage() {
               )}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border">
-              <div className="hidden grid-cols-[90px_1.1fr_1.5fr_130px_84px] gap-4 bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground @3xl:grid">
-                <span>Priority</span>
-                <span>Project / Lead</span>
-                <span>Issue / Task</span>
-                <span>Status</span>
-                <span className="text-right">Action</span>
-              </div>
-              <ul className="divide-y">
-                {visible.map((r) => {
-                  const p = PRIORITY_STYLE[r.priority];
-                  return (
-                    <li key={r.key} className="grid items-center gap-x-4 gap-y-2 px-4 py-3.5 @3xl:grid-cols-[90px_1.1fr_1.5fr_130px_84px]">
-                      <span className="flex items-center gap-2 text-sm font-medium">
-                        <span className={cn("flex h-7 w-7 items-center justify-center rounded-full", p.dot)}>
-                          <CircleAlert className="h-4 w-4" />
-                        </span>
-                        <span className="text-xs">{p.label}</span>
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold leading-snug">{r.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {r.sub}
-                          {r.place ? ` · ${r.place}` : ""}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">{r.title}</div>
-                        <div className="text-xs text-muted-foreground">{r.text}</div>
-                      </div>
-                      <span className={cn("w-fit rounded-full px-2.5 py-0.5 text-xs font-medium", p.pill)}>{r.status}</span>
-                      <Link
-                        href={r.href}
-                        className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 @3xl:justify-self-end"
-                      >
-                        View
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-              {d.rowsTotal > visible.length && (
-                <div className="border-t bg-muted/30 px-4 py-2.5 text-center text-xs text-muted-foreground">
-                  Showing the {visible.length} most urgent of {d.rowsTotal}
-                </div>
-              )}
-            </div>
+            <AttentionList
+              rows={d.rows.slice(0, HOME_ROWS)}
+              footer={
+                d.rows.length > HOME_ROWS && (
+                  <div className="border-t bg-muted/30 px-4 py-2.5 text-center text-xs text-muted-foreground">
+                    Showing the {HOME_ROWS} most urgent of {d.rows.length}.{" "}
+                    <Link href="/attention" className="font-medium text-primary hover:underline">
+                      See all
+                    </Link>
+                  </div>
+                )
+              }
+            />
           )}
         </section>
 
