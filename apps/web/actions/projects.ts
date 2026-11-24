@@ -39,3 +39,15 @@ export async function updateProject(projectId: string, formData: FormData): Prom
   revalidatePath(`/projects/${projectId}`);
   return r;
 }
+
+export async function undoStageMove(projectId: string): Promise<ActionResult> {
+  const r = await apiAction(`/projects/${projectId}/stage/undo`, { method: "POST" });
+  revalidatePath(`/projects/${projectId}`);
+  return r;
+}
+
+export async function dismissStageMove(projectId: string): Promise<ActionResult> {
+  const r = await apiAction(`/projects/${projectId}/stage/dismiss`, { method: "POST" });
+  revalidatePath(`/projects/${projectId}`);
+  return r;
+}

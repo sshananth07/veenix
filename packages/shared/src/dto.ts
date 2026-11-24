@@ -51,6 +51,8 @@ export interface ProjectDto {
   budgetMin: Sen | null; budgetMax: Sen | null; campaign: string | null; surveyAt: Date | null; photoPath: string | null;
   contractValue: Sen; targetStart: Date | null; targetHandover: Date | null; pmName: string | null; siteName: string | null;
   stage: ProjectStage; stageEnteredAt: Date; cancelReason: string | null; createdAt: Date; leadId: Id | null;
+  /** The last automatic stage move while it still stands (to === stage), for the notice with Undo. */
+  stageAuto: { from: ProjectStage; to: ProjectStage; cause: string; at: Date } | null;
   /** This job's SST rate in basis points; null follows the firm's (pricing.sstBps on the detail). */
   sstBps: number | null;
   assignees: AssigneeDto[];

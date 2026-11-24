@@ -48,13 +48,15 @@ export class ProjectsService {
       const { photo, ...fields } = input;
       if (photo === "remove") project.photoPath = null;
       else if (photo) project.photoPath = (await claim(photo, "photos")).path;
-      if (fields.stage !== project.stage) project.stageEnteredAt = new Date();
+      const from = project.stage;
+      if (fields.stage !== from) project.set({ stageEnteredAt: new Date(), stageAuto: null });
       project.set({
         ...fields,
         siteAddress: composeAddress(fields),
         cancelReason: fields.stage === "CANCELLED" ? fields.cancelReason : null,
       });
       await project.save();
+      if (fields.stage !== from) await audit("project.stage", "project", project._id, { from, to: fields.stage, cause: "Edit project" }, project._id);
       if (oldPhoto && oldPhoto !== project.photoPath) afterCommit(() => removeObject(oldPhoto));
       indexProject(project);
     });
@@ -66,7 +68,7 @@ export class ProjectsService {
       const project = await loadProject(id);
       const previous = { stage: project.stage as ProjectStage, cancelReason: project.cancelReason ?? null, stageEnteredAt: project.stageEnteredAt };
       if (stage === "CANCELLED" && !cancelReason) throw rule("Give a reason for cancelling");
-      if (stage !== project.stage) project.stageEnteredAt = new Date();
+      if (stage !== project.stage) project.set({ stageEnteredAt: new Date(), stageAuto: null });
       project.set({ stage, cancelReason: stage === "CANCELLED" ? cancelReason : null });
       await project.save();
       await audit("project.stage", "project", project._id, { from: previous.stage, to: stage }, project._id);
@@ -85,6 +87,24 @@ export class ProjectsService {
       await audit("project.stage", "project", project._id, { from: expected, to: previous.stage, undo: true }, project._id);
       indexProject(project);
     });
+  }
+
+  /** Undoes the last automatic stage move, only if nothing has moved the job since. */
+  async undoAutoStage(id: Types.ObjectId) {
+    await tx(async () => {
+      const project = await loadProject(id);
+      const auto = project.stageAuto;
+      if (!auto || auto.to !== project.stage) throw rule("There's nothing to undo: the stage has changed since.");
+      project.set({ stage: auto.from, stageEnteredAt: auto.enteredAt ?? new Date(), stageAuto: null });
+      await project.save();
+      await audit("project.stage", "project", project._id, { from: auto.to, to: auto.from, cause: "Undo", undo: true }, project._id);
+      indexProject(project);
+    });
+  }
+
+  /** Hides the automatic-move notice, keeping the stage. */
+  async dismissAutoStage(id: Types.ObjectId) {
+    await ProjectModel.updateOne({ _id: id }, { $set: { stageAuto: null } });
   }
 
   /** Who the project is assigned to. Each person must be an active member holding that same role. */

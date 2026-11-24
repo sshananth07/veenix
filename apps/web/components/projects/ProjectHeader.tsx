@@ -1,20 +1,23 @@
-import { Building2, Check, Home, MapPin } from "lucide-react";
+import Link from "next/link";
+import { ArrowRightLeft, Building2, Check, Home, MapPin, X } from "lucide-react";
 import type { MemberDto } from "@veenix/shared";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { cn, formatDate, toDateInput } from "@/lib/utils";
 import { PROJECT_STAGE_LABEL } from "@/lib/types";
 
 import { StatusBadge } from "@/components/StatusBadge";
+import { ActionButton } from "@/components/ActionButton";
+import { dismissStageMove, undoStageMove } from "@/actions/projects";
 import { EditProjectDialog } from "@/components/projects/EditProjectDialog";
 import { TeamDialog } from "@/components/projects/TeamDialog";
 
 const JOURNEY = ["SITE_VISIT", "QUOTING", "WORK_IN_PROGRESS", "COMPLETED"] as const;
 type Stage = (typeof JOURNEY)[number];
 
-// One line under each stage: the date it was reached once done, where it
-// stands while current, "Pending" until then.
-function stageDetail(stage: Stage, project: ProjectDetail, state: "done" | "current" | "pending") {
-  if (state === "pending") return "Pending";
+// One line under each stage: the date it finished once done, the next thing
+// to do while current (a link when there's somewhere to do it), "Pending" until then.
+function stageDetail(stage: Stage, project: ProjectDetail, state: "done" | "current" | "pending"): { text: string; tab?: string } {
+  if (state === "pending") return { text: "Pending" };
   const signed = project.quotations.find((q) => q.status === "ACCEPTED");
   const open = project.quotations.find((q) => ["SENT", "VIEWED", "QUESTIONED"].includes(q.status));
   const draft = project.quotations.find((q) => q.status === "DRAFT");
@@ -24,23 +27,25 @@ function stageDetail(stage: Stage, project: ProjectDetail, state: "done" | "curr
   if (state === "done") {
     switch (stage) {
       case "SITE_VISIT":
-        return formatDate(project.surveyAt ?? project.createdAt);
+        return { text: `Visited ${formatDate(project.surveyAt ?? first?.createdAt ?? project.createdAt)}` };
       case "QUOTING":
-        return signed?.acceptedAt ? formatDate(signed.acceptedAt) : first ? formatDate(first.sentAt ?? first.createdAt) : "Done";
-      default:
-        return "Done";
+        return { text: signed?.acceptedAt ? `Signed ${formatDate(signed.acceptedAt)}` : first ? `Quoted ${formatDate(first.sentAt ?? first.createdAt)}` : "Done" };
+      case "WORK_IN_PROGRESS":
+        return { text: `Handed over ${formatDate(project.stageEnteredAt)}` };
+      case "COMPLETED":
+        return { text: `Completed ${formatDate(project.stageEnteredAt)}` };
     }
   }
 
   switch (stage) {
     case "SITE_VISIT":
-      return project.surveyAt ? `Survey ${formatDate(project.surveyAt)}` : "Survey and scope";
+      return project.surveyAt ? { text: `Survey ${formatDate(project.surveyAt)}`, tab: "bom" } : { text: "Price the work", tab: "bom" };
     case "QUOTING":
-      return open ? `Rev ${open.revision} with client` : draft ? `Rev ${draft.revision} draft` : "Price and quote";
+      return open ? { text: `Rev ${open.revision} with client`, tab: "quotation" } : draft ? { text: `Send Rev ${draft.revision}`, tab: "quotation" } : { text: "Build the quotation", tab: "quotation" };
     case "WORK_IN_PROGRESS":
-      return project.milestones.length > 0 ? `${paid} of ${project.milestones.length} payments received` : "Current";
+      return { text: project.milestones.length > 0 ? `${paid} of ${project.milestones.length} payments received` : "Set up the payment schedule", tab: "payments" };
     case "COMPLETED":
-      return "Handover";
+      return { text: "Handover" };
   }
 }
 
@@ -118,12 +123,28 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
             siteName: project.siteName,
             stage: project.stage,
             cancelReason: project.cancelReason,
+            signed: project.quotations.some((q) => q.status === "ACCEPTED"),
             targetStart: toDateInput(project.targetStart),
             targetHandover: toDateInput(project.targetHandover),
           }}
         />
         </div>
       </div>
+
+      {project.stageAuto && project.stageAuto.to === project.stage && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+          <ArrowRightLeft className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Moved to {PROJECT_STAGE_LABEL[project.stageAuto.to as Stage] ?? project.stageAuto.to}: {project.stageAuto.cause}.
+          </span>
+          <ActionButton size="sm" variant="outline" action={undoStageMove.bind(null, project.id)} pendingLabel="Undoing...">
+            Undo
+          </ActionButton>
+          <ActionButton size="icon" variant="ghost" className="h-8 w-8" action={dismissStageMove.bind(null, project.id)} aria-label="Dismiss">
+            <X className="h-4 w-4" />
+          </ActionButton>
+        </div>
+      )}
 
       {cancelled ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800">
@@ -135,8 +156,9 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
             const done = i < stageIndex || completed;
             const current = i === stageIndex && !completed;
             const state = done ? "done" : current ? "current" : "pending";
+            const detail = stageDetail(stage, project, state);
             return (
-              <li key={stage} className="relative flex flex-col items-center px-1 text-center">
+              <li key={stage} aria-current={current ? "step" : undefined} className="relative flex flex-col items-center px-1 text-center">
                 {i < JOURNEY.length - 1 && (
                   <span
                     aria-hidden
@@ -154,7 +176,13 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
                   {done ? <Check className="h-5 w-5" strokeWidth={3} /> : i + 1}
                 </span>
                 <div className={cn("mt-2.5 text-sm", current ? "font-semibold" : "font-medium")}>{PROJECT_STAGE_LABEL[stage]}</div>
-                <div className={cn("text-xs", current ? "font-medium text-primary" : "text-muted-foreground")}>{stageDetail(stage, project, state)}</div>
+                {current && detail.tab ? (
+                  <Link href={`/projects/${project.id}?tab=${detail.tab}`} replace scroll={false} className="text-xs font-medium text-primary hover:underline">
+                    {detail.text}
+                  </Link>
+                ) : (
+                  <div className={cn("text-xs", current ? "font-medium text-primary" : "text-muted-foreground")}>{detail.text}</div>
+                )}
               </li>
             );
           })}

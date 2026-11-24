@@ -12,6 +12,7 @@ import { indexEntry } from "../search/search";
 import { applySchedule } from "../billing/schedule";
 import { loadOrg } from "../orgs/org.model";
 import { loadProject } from "../projects/project.model";
+import { autoAdvance } from "../projects/stage";
 import { QuotationModel, type QuotationDoc } from "./quotation.model";
 import { createDraft, readinessError, readinessOf } from "./draft";
 
@@ -44,6 +45,8 @@ export class QuotationsService {
       if (!readiness.ready) throw rule(readinessError(readiness.blockers));
       const q = await createDraft(project, null, input.markupPct);
       await saved(q, project.name);
+      await autoAdvance(project, "QUOTING", "the first quotation draft was built");
+      await project.save();
       return { id: String(q._id) };
     });
   }
@@ -190,6 +193,7 @@ export class QuotationsService {
       project.contractValue = total;
       // The client's payment schedule follows the terms they just signed.
       if (project.milestones.length === 0 && q.terms.length > 0) applySchedule(project, q.terms, total);
+      await autoAdvance(project, "WORK_IN_PROGRESS", `Rev ${q.revision} was signed`);
       await project.save();
       await audit("quotation.accepted", "quotation", q._id, { total, signedBy }, q.projectId);
     });

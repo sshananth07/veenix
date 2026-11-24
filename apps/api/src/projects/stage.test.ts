@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { QuotationsService } from "../quotations/quotations.service";
+import { QuotationModel } from "../quotations/quotation.model";
+import { OrgModel } from "../orgs/org.model";
+import { ProjectsService } from "./projects.service";
+import { ProjectModel } from "./project.model";
+import { asOrg, newId } from "../../test/ctx";
+
+const quotations = new QuotationsService();
+const projects = new ProjectsService();
+const org = newId();
+const run = <T>(fn: () => Promise<T>) => asOrg(org, fn);
+let seq = 0;
+const bom = [{ seq: 1, workPackage: "Tiling", qty: 1, unit: "lot", unitCost: 50_000, estTotal: 50_000, performedBy: "SELF" }];
+const job = async (stage = "SITE_VISIT") =>
+  (await run(() => ProjectModel.create([{ code: `PRJ-2026-${++seq}`, name: "Job", clientName: "C", siteAddress: "x", stage, workItems: [{ seq: 1, name: "Kitchen" }], bomItems: [] }])))[0];
+const read = (id: unknown) => run(() => ProjectModel.findById(id).lean());
+
+async function priced(stage?: string) {
+  const p = await job(stage);
+  await run(() => ProjectModel.updateOne({ _id: p._id }, { $set: { bomItems: [{ ...bom[0], workItemId: p.workItems[0]._id }] } }));
+  return p;
+}
+
+describe("stage moves forward on its own", () => {
+  it("building the first draft moves a Site visit job to Quoting, and Undo puts it back", async () => {
+    await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId() }]);
+    const p = await priced();
+    await run(() => quotations.build(p._id, { markupPct: 40 }));
+    expect((await read(p._id))!).toMatchObject({ stage: "QUOTING", stageAuto: { from: "SITE_VISIT", to: "QUOTING", cause: "the first quotation draft was built" } });
+    await run(() => projects.undoAutoStage(p._id));
+    expect((await read(p._id))!).toMatchObject({ stage: "SITE_VISIT", stageAuto: null });
+    await expect(run(() => projects.undoAutoStage(p._id))).rejects.toThrow("nothing to undo");
+  });
+
+  it("signing moves the job to Work in progress, and never pulls a later job back", async () => {
+    const p = await priced("QUOTING");
+    const [q] = await run(() => QuotationModel.create([{ code: `QT-${newId()}`, revision: 2, sstBps: 800, projectId: p._id, status: "SENT", terms: [{ seq: 1, name: "All", pct: 100 }] }]));
+    await run(() => quotations.accept(q._id, { signedBy: null }));
+    expect((await read(p._id))!).toMatchObject({ stage: "WORK_IN_PROGRESS", stageAuto: { cause: "Rev 2 was signed" } });
+
+    const done = await priced("COMPLETED");
+    await run(() => quotations.build(done._id, { markupPct: 40 }));
+    expect((await read(done._id))!.stage).toBe("COMPLETED");
+  });
+
+  it("Undo refuses once the stage has moved on since", async () => {
+    const p = await priced();
+    await run(() => quotations.build(p._id, { markupPct: 40 }));
+    await run(() => projects.setStage(p._id, "WORK_IN_PROGRESS", null));
+    await expect(run(() => projects.undoAutoStage(p._id))).rejects.toThrow("nothing to undo");
+  });
+});

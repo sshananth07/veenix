@@ -60,6 +60,11 @@ const projectSchema = new Schema(
     stage: { type: String, enum: PROJECT_STAGES, default: "SITE_VISIT" },
     stageEnteredAt: { type: Date, default: () => new Date() },
     cancelReason: text(),
+    // The last automatic stage move, so the project can say why and offer Undo. Cleared by any later move.
+    stageAuto: {
+      type: new Schema({ from: String, to: String, cause: String, at: Date, enteredAt: Date }, { _id: false }),
+      default: null,
+    },
     sstBps: { type: Number, default: null }, // this job's SST rate; null follows the firm's
     leadId: { type: ObjectId, default: null },
     assignees: { type: [assigneeSchema], default: [] },

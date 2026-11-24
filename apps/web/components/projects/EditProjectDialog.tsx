@@ -39,6 +39,8 @@ export type ProjectFormValues = {
   targetHandover: string;
   stage: string;
   cancelReason: string | null;
+  /** Whether a quotation is signed: moving to Work in progress by hand warns without one. */
+  signed: boolean;
 };
 
 function SectionTitle({ icon: Icon, children }: { icon: typeof Building2; children: React.ReactNode }) {
@@ -207,7 +209,7 @@ export function EditProjectDialog({ project }: { project: ProjectFormValues }) {
       <section className="grid gap-4">
         <SectionTitle icon={Flag}>Stage</SectionTitle>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Stage" htmlFor="stage" required>
+          <Field label="Stage" htmlFor="stage" required hint="Normally set automatically as the job moves on. Change it here only to correct it.">
             <Select name="stage" value={stage} onValueChange={setStage}>
               <SelectTrigger id="stage">
                 <SelectValue />
@@ -221,6 +223,9 @@ export function EditProjectDialog({ project }: { project: ProjectFormValues }) {
               </SelectContent>
             </Select>
           </Field>
+          {stage === "WORK_IN_PROGRESS" && project.stage !== "WORK_IN_PROGRESS" && !project.signed && (
+            <p role="alert" className="self-end text-xs text-amber-700 sm:pb-2">No quotation is signed yet. Work normally starts once the client signs.</p>
+          )}
           {stage === "CANCELLED" && (
             <Field label="Reason for cancelling" htmlFor="cancelReason">
               <Input id="cancelReason" name="cancelReason" defaultValue={project.cancelReason ?? ""} />
