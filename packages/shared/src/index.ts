@@ -15,3 +15,4 @@ export * from "./materials";
 export * from "./room";
 export * from "./roomSets";
 export * from "./redirect";
+export * from "./profit";

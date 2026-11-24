@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
-  addDays, attentionOrder, can, daysBetween, formatDate, getAttention, LEAD_SOURCES, LEAD_STATUSES, milestoneCollected, mytStartOfDay, quotationReadiness, quotationTotals,
+  addDays, attentionOrder, can, daysBetween, formatDate, getAttention, jobProfit, LEAD_SOURCES, LEAD_STATUSES, milestoneCollected, mytStartOfDay, quotationReadiness, quotationTotals,
   type DashboardDto, type DashboardRowDto, type LeadStatus, type ReportsDto, type Role,
 } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
@@ -116,12 +116,11 @@ export class DashboardService {
       .filter((s) => s.count > 0)
       .sort((a, b) => b.count - a.count);
 
-    const margins = signedProjects
-      .map((p) => {
-        const q = signedByProject.get(String(p._id))!;
-        const totals = quotationTotals(q.lineItems, q.sstBps, q.discount);
-        return { id: String(p._id), name: p.name, cost: totals.cost, contract: totals.total, profit: totals.profit, marginPct: totals.marginPct };
-      })
+    // The same figure as each project's Overview: signed quote, signed VOs, awarded PO costs.
+    const { cores } = await buildCores(await ProjectModel.find({ _id: { $in: signedProjects.map((p) => p._id) } }).lean());
+    const margins = cores
+      .map((c) => ({ id: c.id, name: c.name, ...jobProfit(c)! }))
+      .map(({ id, name, contract, cost, profit, marginPct }) => ({ id, name, contract, cost, profit, marginPct }))
       .sort((a, b) => b.contract - a.contract)
       .slice(0, 8);
 

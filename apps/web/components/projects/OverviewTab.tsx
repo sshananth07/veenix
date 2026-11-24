@@ -4,7 +4,7 @@ import type { ProjectDetail, ProjectTabKey } from "@/lib/projectQuery";
 import type { BomCost, Blocker } from "@veenix/shared";
 import { getAttention, type Priority } from "@/lib/attention";
 import { getPackages } from "@/lib/procurement";
-import { milestoneCollected, OPEN_VO_STATUSES, splitSstInclusive } from "@veenix/shared";
+import { jobProfit, milestoneCollected, OPEN_VO_STATUSES } from "@veenix/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { addressLines } from "@/lib/address";
 import { cn, daysBetween, formatCurrency, formatDate } from "@/lib/utils";
@@ -59,12 +59,13 @@ export function OverviewTab({
   const open = project.quotations.find((q) => ["SENT", "VIEWED", "QUESTIONED"].includes(q.status));
   const latest = project.quotations[project.quotations.length - 1];
 
-  const directCost = Object.values(costs).reduce((s, c) => s + c.cost, 0);
+  // Signed: the job's one profit figure (same as Reports). Before signing: the live BOM estimate.
+  const profitFigures = jobProfit(project);
+  const directCost = profitFigures?.cost ?? Object.values(costs).reduce((s, c) => s + c.cost, 0);
   const collected = project.milestones.reduce((s, m) => s + milestoneCollected(m), 0);
   const contractSstBps = signed?.sstBps ?? project.pricing.sstBps;
-  const revenue = splitSstInclusive(project.contractValue, contractSstBps).exSst;
-  const profit = revenue - directCost;
-  const marginPct = revenue > 0 ? (profit / revenue) * 100 : 0;
+  const profit = profitFigures?.profit ?? 0;
+  const marginPct = profitFigures?.marginPct ?? 0;
   const vendorPaid = project.purchaseOrders.flatMap((p) => p.milestones).reduce((s, m) => s + (m.paidAmount ?? 0), 0);
   const vendorCommitted = project.purchaseOrders.reduce((s, p) => s + p.amount, 0);
   const collectedPct = project.contractValue > 0 ? Math.min(100, (collected / project.contractValue) * 100) : 0;
@@ -182,13 +183,13 @@ export function OverviewTab({
         <Card title="Financial summary" icon={CircleDollarSign}>
           <dl className="grid grid-cols-3 divide-x rounded-lg bg-muted/40 py-3 text-sm">
             <Stat label="Contract value" value={project.contractValue > 0 ? formatCurrency(project.contractValue) : "Not signed"} hint={`incl. ${contractSstBps / 100}% SST`} muted={project.contractValue === 0} />
-            <Stat label="Direct cost" value={formatCurrency(directCost)} hint="vendors, labour, materials" />
+            <Stat label="Direct cost" value={formatCurrency(directCost)} hint={profitFigures ? "awarded POs, estimates and VO costs" : "BOM estimate"} />
             <Stat
               label="Gross profit"
-              value={project.contractValue > 0 ? formatCurrency(profit) : "Not signed"}
-              hint={project.contractValue > 0 ? `${marginPct.toFixed(0)}% margin, before SST` : "before SST"}
+              value={profitFigures ? formatCurrency(profit) : "Not signed"}
+              hint={profitFigures ? `${marginPct.toFixed(1)}% margin, before SST` : "before SST"}
               muted={project.contractValue === 0}
-              good={project.contractValue > 0 && profit >= 0}
+              good={!!profitFigures && profit >= 0}
             />
           </dl>
 
