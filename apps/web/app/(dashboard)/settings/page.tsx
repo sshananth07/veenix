@@ -8,6 +8,7 @@ import { MembersCard } from "@/components/settings/MembersCard";
 import { EditBankDetailsDialog } from "@/components/settings/EditBankDetailsDialog";
 import { EditLetterheadDialog } from "@/components/settings/EditLetterheadDialog";
 import { MarkupSettingsCard } from "@/components/settings/MarkupSettingsCard";
+import { TaxSettingsCard } from "@/components/settings/TaxSettingsCard";
 import { WhatsAppLink } from "@/components/settings/WhatsAppLink";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ const NAV = [
   { href: "#bank", label: "Bank Details", icon: CreditCard },
   { href: "#markup", label: "Default Markup", icon: Percent },
   { href: "#markup", label: "Minimum Markup", icon: Percent },
+  { href: "#tax", label: "Tax", icon: Percent },
   { href: "#einvoice", label: "E-invoicing", icon: ReceiptText },
   { href: "#users", label: "Users & Permissions", icon: User },
   { href: "#whatsapp", label: "WhatsApp", icon: MessageCircle },
@@ -108,6 +110,10 @@ export default async function SettingsPage() {
 
           <div id="markup">
             <MarkupSettingsCard settings={settings} />
+          </div>
+
+          <div id="tax">
+            <TaxSettingsCard sstBps={settings.sstBps} />
           </div>
 
           {canManageOrg && (

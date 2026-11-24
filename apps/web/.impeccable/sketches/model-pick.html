@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Drawing Set</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Archivo,sans-serif;color:#e8eefc;background:#1b2a6b;
+background-image:linear-gradient(rgba(232,238,252,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(232,238,252,.06) 1px,transparent 1px);background-size:24px 24px}
+.sheet{position:absolute;inset:36px;border:2px solid #e8eefc}
+svg{position:absolute;left:70px;top:60px}
+.tb{position:absolute;right:0;bottom:0;width:440px;border-left:2px solid #e8eefc;border-top:2px solid #e8eefc;background:#1b2a6b}
+.tb .c{border-bottom:2px solid #e8eefc;padding:14px 22px}
+.tb h1{font:800 46px/1 Archivo;letter-spacing:-.01em}
+.tb .lab{font:600 12px Archivo;letter-spacing:.14em;color:#7aa2ff}
+.in{height:44px;border:1.5px solid #e8eefc;margin-top:6px}
+.btn{height:52px;background:#f59e0b;color:#1b2a6b;font:800 22px/52px Archivo;text-align:center;margin-top:16px}
+.tag{position:absolute;font:600 15px Archivo;background:#f59e0b;color:#1b2a6b;padding:6px 10px}
+</style></head><body>
+<div class="sheet">
+<svg width="820" height="640" fill="none" stroke="#e8eefc" stroke-width="5">
+  <rect x="10" y="10" width="780" height="600"/>
+  <path d="M10 300H420M420 10V610M420 380H790M600 380V610M260 300V610" />
+  <path d="M120 300v-40M560 380h-40" stroke-width="2"/>
+  <path d="M280 330h120v120h-120z M440 420h130v80h-130z" stroke="#7aa2ff" stroke-width="2"/>
+  <text x="140" y="160" fill="#e8eefc" stroke="none" font-size="28" font-family="Archivo" font-weight="800">LIVING</text>
+  <text x="560" y="200" fill="#e8eefc" stroke="none" font-size="28" font-family="Archivo" font-weight="800">KITCHEN</text>
+  <text x="80" y="470" fill="#e8eefc" stroke="none" font-size="28" font-family="Archivo" font-weight="800">BED 1</text>
+  <text x="640" y="500" fill="#e8eefc" stroke="none" font-size="28" font-family="Archivo" font-weight="800">BATH</text>
+</svg>
+<div class="tag" style="left:560px;top:290px">Tiles ordered · RFQ-0087</div>
+<div class="tag" style="left:150px;top:250px">Quotation signed</div>
+<div class="tb">
+  <div class="c"><div class="lab">VEENIX · DRAWING NO. 01</div><h1>Sign in</h1></div>
+  <div class="c"><div class="lab">EMAIL</div><div class="in"></div><div class="lab" style="margin-top:12px">PASSWORD</div><div class="in"></div><div class="btn">SIGN IN</div></div>
+  <div class="c" style="border-bottom:0;font-size:15px">Forgot password? · Create an account</div>
+</div>
+</div>
+</body></html>

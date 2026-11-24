@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MessageCircleQuestion, Reply, Trash2 } from "lucide-react";
-import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordReply, saveQuotationTerms, updateLineMarkup } from "@/actions/quotation";
+import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordReply, saveQuotationTerms, setProjectTax, updateLineMarkup } from "@/actions/quotation";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -45,6 +45,39 @@ export function BulkMarkupDialog({ quotationId, current }: { quotationId: string
       <Field label="Markup on cost (%)" htmlFor="markupPct" required>
         <Input id="markupPct" name="markupPct" type="number" min={0} max={500} defaultValue={current} required />
       </Field>
+    </FormDialog>
+  );
+}
+
+/** The job's SST rate. Sent versions keep theirs, so once one is out the change only reaches the next revision. */
+export function ProjectTaxDialog({ projectId, jobBps, firmBps, sent }: { projectId: string; jobBps: number | null; firmBps: number; sent: boolean }) {
+  const [mode, setMode] = useState(jobBps == null ? "firm" : "job");
+  return (
+    <FormDialog
+      trigger={
+        <Button variant="link" size="sm" className="h-auto px-0">
+          Change
+        </Button>
+      }
+      title="Tax for this job"
+      description={sent ? "Applies from the next revision. Versions already sent keep the rate they were sent at." : "Applies to this job's draft quotation."}
+      submitLabel="Save tax"
+      action={(fd) => setProjectTax(projectId, fd)}
+    >
+      <fieldset className="space-y-3 text-sm">
+        <legend className="sr-only">SST rate</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="rate" value="firm" checked={mode === "firm"} onChange={() => setMode("firm")} />
+          Use the firm rate ({firmBps / 100}% SST, from Settings)
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="rate" value="job" checked={mode === "job"} onChange={() => setMode("job")} />
+          This job&apos;s own rate
+        </label>
+        <Field label="SST rate (%)" htmlFor="sstPct" required={mode === "job"}>
+          <Input id="sstPct" name="sstPct" type="number" min={0} max={20} step={0.01} defaultValue={(jobBps ?? firmBps) / 100} disabled={mode === "firm"} required={mode === "job"} className="w-28" />
+        </Field>
+      </fieldset>
     </FormDialog>
   );
 }

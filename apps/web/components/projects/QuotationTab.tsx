@@ -10,7 +10,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StaticMenuItem } from "@/components/ui/StaticMenuItem";
-import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, DiscardDraftMenuItem, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
+import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, DiscardDraftMenuItem, ProjectTaxDialog, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
 import { QuotationTable } from "@/components/projects/quotation/QuotationTable";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
@@ -76,6 +76,12 @@ export function QuotationTab({
               )}
             </Link>
           ))}
+          <span className="ml-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            SST {current.sstBps / 100}%{isDraft ? (project.sstBps == null ? " (firm rate)" : " (this job)") : ""}
+            {!clientView && !signed && (
+              <ProjectTaxDialog projectId={project.id} jobBps={project.sstBps} firmBps={project.pricing.sstBps} sent={versions.some((q) => q.status !== "DRAFT")} />
+            )}
+          </span>
         </nav>
 
         <div className="flex items-center gap-2">

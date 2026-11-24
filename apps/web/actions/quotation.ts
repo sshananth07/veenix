@@ -60,3 +60,12 @@ export async function recordReply(quotationId: string, formData: FormData): Prom
 export async function applyMarkupToAll(quotationId: string, formData: FormData): Promise<ActionResult> {
   return post(`/quotations/${quotationId}/markup`, { markupPct: num(formData, "markupPct") });
 }
+
+/** The job's SST rate, typed as a percentage; "firm" goes back to the firm's rate. */
+export async function setProjectTax(projectId: string, formData: FormData): Promise<ActionResult> {
+  const pct = num(formData, "sstPct");
+  const firm = str(formData, "rate") === "firm";
+  if (!firm && pct == null) return { ok: false, error: "Enter the SST rate" };
+  const sstBps = firm ? null : Math.round(pct! * 100);
+  return apiAction(`/projects/${projectId}/tax`, { method: "PUT", body: { sstBps } }).then(done);
+}

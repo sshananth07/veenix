@@ -51,6 +51,8 @@ export interface ProjectDto {
   budgetMin: Sen | null; budgetMax: Sen | null; campaign: string | null; surveyAt: Date | null; photoPath: string | null;
   contractValue: Sen; targetStart: Date | null; targetHandover: Date | null; pmName: string | null; siteName: string | null;
   stage: ProjectStage; stageEnteredAt: Date; cancelReason: string | null; createdAt: Date; leadId: Id | null;
+  /** This job's SST rate in basis points; null follows the firm's (pricing.sstBps on the detail). */
+  sstBps: number | null;
   assignees: AssigneeDto[];
 }
 export interface WorkItemDto { id: Id; seq: number; name: string; description: string | null }

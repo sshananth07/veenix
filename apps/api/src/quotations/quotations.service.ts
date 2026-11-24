@@ -10,6 +10,7 @@ import { audit } from "../audit/audit";
 import { changed } from "../live/live";
 import { indexEntry } from "../search/search";
 import { applySchedule } from "../billing/schedule";
+import { loadOrg } from "../orgs/org.model";
 import { loadProject } from "../projects/project.model";
 import { QuotationModel, type QuotationDoc } from "./quotation.model";
 import { createDraft, readinessError, readinessOf } from "./draft";
@@ -57,6 +58,24 @@ export class QuotationsService {
       const q = await createDraft(project, from);
       await saved(q, project.name);
       return { id: String(q._id) };
+    });
+  }
+
+  /** The job's SST rate (null follows the firm's). Sent versions keep the rate they were sent at; only the open draft is repriced. */
+  async setTax(projectId: Id, input: { sstBps: number | null }) {
+    await tx(async () => {
+      if (await QuotationModel.exists({ projectId, status: "ACCEPTED" })) throw rule("The quotation is signed. Further changes go through Variation Orders.");
+      const project = await loadProject(projectId);
+      const from = project.sstBps ?? null;
+      project.set({ sstBps: input.sstBps });
+      await project.save();
+      const draft = await QuotationModel.findOne({ projectId, status: "DRAFT" });
+      if (draft) {
+        draft.sstBps = input.sstBps ?? (await loadOrg()).sstBps;
+        await saved(draft);
+      }
+      await audit("project.tax_changed", "project", projectId, { from, to: input.sstBps }, projectId);
+      changed({ kind: "project", projectId: String(projectId) });
     });
   }
 

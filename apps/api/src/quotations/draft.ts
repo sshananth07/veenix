@@ -49,7 +49,7 @@ export async function createDraft(project: ProjectDoc, basedOn: QuotationDoc | n
   const last = await QuotationModel.findOne({ projectId: project._id }).sort({ revision: -1 }).lean();
   const org = await loadOrg();
   const draft = new QuotationModel({
-    sstBps: org.sstBps,
+    sstBps: project.sstBps ?? org.sstBps,
     code: await nextCode("QT"),
     projectId: project._id,
     revision: (last?.revision ?? 0) + 1,

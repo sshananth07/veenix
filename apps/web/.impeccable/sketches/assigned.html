@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Site Signboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Barlow,sans-serif;color:#0f172a;
+background:repeating-linear-gradient(90deg,#213082 0 22px,#1c2a74 22px 30px,#25368f 30px 44px);}
+.mark{position:absolute;left:72px;top:48px;font:800 30px/1 'Barlow Condensed';letter-spacing:.14em;color:#fff}
+.board{position:absolute;left:72px;top:118px;width:820px;background:#fff;border:6px solid #0f172a;box-shadow:0 30px 60px rgba(5,10,40,.45)}
+.board .hd{background:#213082;color:#fff;padding:18px 28px;display:flex;justify-content:space-between;align-items:end}
+.board .hd b{font:800 64px/0.9 'Barlow Condensed';letter-spacing:.02em}
+.board .hd span{font:600 22px 'Barlow Condensed';letter-spacing:.1em;opacity:.8}
+.row{display:grid;grid-template-columns:230px 1fr;border-top:3px solid #0f172a}
+.row div{padding:14px 28px;font:600 26px/1.1 'Barlow Condensed';letter-spacing:.03em}
+.row div:first-child{background:#eef1fb;border-right:3px solid #0f172a;font-size:22px}
+.row small{display:block;font:500 15px Barlow;color:#475569;letter-spacing:0}
+.row.flash div:last-child{background:#f59e0b}
+.stages{display:grid;grid-template-columns:repeat(7,1fr);border-top:6px solid #0f172a}
+.stages i{height:56px;border-right:3px solid #0f172a;font:600 16px/56px 'Barlow Condensed';text-align:center;font-style:normal;letter-spacing:.08em}
+.stages i.done{background:#213082;color:#fff}.stages i.now{background:#f59e0b}
+.plate{position:absolute;right:96px;top:170px;width:400px;background:#f8fafc;border:6px solid #0f172a;padding:30px 32px 34px}
+.plate:before,.plate:after{content:"";position:absolute;top:10px;width:12px;height:12px;border-radius:50%;background:#94a3b8;box-shadow:0 548px 0 #94a3b8}
+.plate:before{left:10px}.plate:after{right:10px}
+.plate h1{font:800 54px/0.95 'Barlow Condensed';letter-spacing:.01em}
+.plate p{font:500 16px Barlow;color:#475569;margin:8px 0 26px}
+label{display:block;font:600 14px Barlow;letter-spacing:.06em;text-transform:uppercase;margin:16px 0 6px}
+.in{height:50px;border:3px solid #0f172a;background:#fff}
+.btn{margin-top:26px;height:56px;background:#213082;color:#fff;font:800 26px/56px 'Barlow Condensed';text-align:center;letter-spacing:.08em}
+.links{margin-top:18px;font:500 15px Barlow;display:flex;justify-content:space-between}
+.tape{position:absolute;left:0;right:0;bottom:0;height:26px;background:repeating-linear-gradient(-45deg,#f59e0b 0 22px,#0f172a 22px 44px);opacity:.9}
+</style></head><body>
+<div class="mark">VEENIX</div>
+<div class="board">
+  <div class="hd"><b>PAPAN TANDA PROJEK</b><span>PROJECT SIGNBOARD</span></div>
+  <div class="row"><div>PROJEK<small>Project</small></div><div>Renovation of terrace house, Taman Melawati</div></div>
+  <div class="row"><div>PELANGGAN<small>Client</small></div><div>En. Hafiz &amp; Pn. Aisyah</div></div>
+  <div class="row flash"><div>SEBUTHARGA<small>Quotation</small></div><div>QT-0142 · RM 48,250.00 incl. SST · SIGNED</div></div>
+  <div class="row"><div>KEMASKINI TAPAK<small>Site update</small></div><div>Kitchen tiles laid. 6 photos, via VeenBot</div></div>
+  <div class="row"><div>TARIKH SIAP<small>Completion</small></div><div>14 Feb 2027 · on schedule</div></div>
+  <div class="stages"><i class="done">LEAD</i><i class="done">BOM</i><i class="done">RFQ</i><i class="done">QUOTE</i><i class="now">SITE</i><i>VO</i><i>INVOICE</i></div>
+</div>
+<div class="plate">
+  <h1>MASUK TAPAK</h1>
+  <p>Sign in to your firm's jobs.</p>
+  <label>Email</label><div class="in"></div>
+  <label>Password</label><div class="in"></div>
+  <div class="btn">SIGN IN</div>
+  <div class="links"><span>Forgot password?</span><span>New firm? Put your name on the board →</span></div>
+</div>
+<div class="tape"></div>
+</body></html>

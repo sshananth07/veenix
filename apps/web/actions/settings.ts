@@ -43,6 +43,14 @@ export async function updateMarkupSettings(formData: FormData): Promise<ActionRe
   return r;
 }
 
+export async function updateTaxRate(formData: FormData): Promise<ActionResult> {
+  const pct = num(formData, "sstPct");
+  if (pct == null) return { ok: false, error: "Enter the SST rate" };
+  const r = await apiAction("/org/tax", { method: "PATCH", body: { sstBps: Math.round(pct * 100) } });
+  revalidatePath("/settings");
+  return r;
+}
+
 export async function updateEinvoiceSettings(formData: FormData): Promise<ActionResult> {
   // The .p12 goes straight to the API (never to storage); the API keeps only the encrypted key.
   const file = formData.get("certificate");

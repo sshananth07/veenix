@@ -60,6 +60,7 @@ const projectSchema = new Schema(
     stage: { type: String, enum: PROJECT_STAGES, default: "SITE_VISIT" },
     stageEnteredAt: { type: Date, default: () => new Date() },
     cancelReason: text(),
+    sstBps: { type: Number, default: null }, // this job's SST rate; null follows the firm's
     leadId: { type: ObjectId, default: null },
     assignees: { type: [assigneeSchema], default: [] },
     workItems: { type: [workItemSchema], default: [] },
