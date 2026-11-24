@@ -25,6 +25,8 @@ export function VariationOrdersTab({ project }: { project: ProjectDetail }) {
     projectId: project.id,
     projectName: project.name,
     clientName: project.clientName,
+    clientEmail: project.clientEmail,
+    clientPhone: project.clientPhone,
     defaultMarkupPct: project.pricing.defaultMarkupPct,
     sstBps: signed.sstBps,
     bomItems: project.bomItems.map((b) => ({ id: b.id, workPackage: b.workPackage, workItemName: b.workItemId ? (workItemName.get(b.workItemId) ?? null) : null })),

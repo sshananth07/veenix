@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, ExternalLink, Paperclip, User, X } from "lucide-react";
+import { CalendarClock, ExternalLink, FileText, Paperclip, User, X } from "lucide-react";
 import { acceptVariationOrder, rejectVariationOrder, sendVariationOrderToClient, withdrawVariationOrder } from "@/actions/variationOrders";
 import type { ActionResult } from "@/lib/actionResult";
 import { ActionButton } from "@/components/ActionButton";
+import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 import { FormDialog } from "@/components/FormDialog";
 import { NewVoDialog } from "@/components/projects/vo/NewVoDialog";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ export type VoDetail = {
 };
 
 /** What editing a draft needs from the project. */
-export type VoFormContext = Omit<React.ComponentProps<typeof NewVoDialog>, "vo" | "trigger"> & { clientName: string };
+export type VoFormContext = Omit<React.ComponentProps<typeof NewVoDialog>, "vo" | "trigger"> & { clientName: string; clientEmail: string | null; clientPhone: string | null };
 
 export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFormContext; trigger: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -60,6 +61,14 @@ export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFo
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={vo.status} />
             <span className="text-2xl font-bold tabular-nums">{formatCurrency(vo.amount)}</span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="outline" size="icon" asChild aria-label="Download PDF" title="Download PDF">
+                <a href={`/api/documents/vo/${vo.id}`} target="_blank" rel="noreferrer">
+                  <FileText className="h-4 w-4" />
+                </a>
+              </Button>
+              <SendDocumentButtons type="vo" id={vo.id} defaultEmail={form.clientEmail} defaultPhone={form.clientPhone} />
+            </div>
           </div>
 
           <div>

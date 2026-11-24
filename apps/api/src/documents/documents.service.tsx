@@ -18,9 +18,12 @@ import { QuotationPdf } from "./templates/QuotationPdf";
 import { InvoicePdf } from "./templates/InvoicePdf";
 import { PoPdf } from "./templates/PoPdf";
 import { RfqBundlePdf, RfqPdf } from "./templates/RfqPdf";
+import { VoPdf } from "./templates/VoPdf";
+import { VariationOrderModel } from "../variations/variation-order.model";
+import { contractSstBps } from "../billing/billing.service";
 
-export type DocType = "quotation" | "invoice" | "po" | "rfq" | "rfq-bundle";
-export const DOC_TYPES: DocType[] = ["quotation", "invoice", "po", "rfq", "rfq-bundle"];
+export type DocType = "quotation" | "invoice" | "po" | "rfq" | "rfq-bundle" | "vo";
+export const DOC_TYPES: DocType[] = ["quotation", "invoice", "po", "rfq", "rfq-bundle", "vo"];
 
 type Rendered = { buffer: Buffer; filename: string; projectId: Types.ObjectId };
 const P = <T,>(v: unknown) => plain<T>(v) as never;
@@ -55,6 +58,14 @@ export class DocumentsService {
         const qr = dto.eInvoiceUrl ? await QRCode.toDataURL(dto.eInvoiceUrl, { margin: 0, width: 240 }) : null;
         const buffer = await renderToBuffer(<InvoicePdf company={company} invoice={P(dto)} qr={qr} milestoneName={milestone?.name ?? ""} project={P(p)} sstBps={inv.sstBps} />);
         return { buffer, filename: `${inv.code}.pdf`, projectId: inv.projectId };
+      }
+      case "vo": {
+        const vo = await VariationOrderModel.findById(id).lean();
+        if (!vo) throw notFound("Variation order");
+        const [p, signed, sstBps] = await Promise.all([project(vo.projectId), QuotationModel.findOne({ projectId: vo.projectId, status: "ACCEPTED" }).select("code revision").lean(), contractSstBps(vo.projectId)]);
+        const contractRef = signed ? `${signed.code} Rev ${signed.revision}` : null;
+        const buffer = await renderToBuffer(<VoPdf company={company} vo={P(vo)} project={P(p)} contractRef={contractRef} sstBps={sstBps} />);
+        return { buffer, filename: `${vo.code}.pdf`, projectId: vo.projectId };
       }
       case "po": {
         const po = await PurchaseOrderModel.findById(id).lean();
