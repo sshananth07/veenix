@@ -8,6 +8,7 @@ import { jobProfit, milestoneCollected, OPEN_VO_STATUSES } from "@veenix/shared"
 import { Avatar } from "@/components/ui/avatar";
 import { addressLines } from "@/lib/address";
 import { cn, daysBetween, formatCurrency, formatDate } from "@/lib/utils";
+import { NextPayment } from "@/components/projects/ProjectHeader";
 
 const PRIORITY_STYLE: Record<Priority, { label: string; pill: string; icon: string }> = {
   high: { label: "High", pill: "bg-red-100 text-red-800", icon: "bg-red-100 text-red-700" },
@@ -222,6 +223,8 @@ export function OverviewTab({
               color="bg-primary"
             />
           </div>
+
+          {project.stage === "WORK_IN_PROGRESS" && <NextPayment project={project} className="mt-4 items-start rounded-lg border px-4 py-3 text-sm" />}
 
           <div className="mt-5 flex items-start gap-3 rounded-lg bg-primary/5 px-4 py-3">
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" />

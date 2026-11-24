@@ -49,3 +49,15 @@ export function invoicePaid(i: { status: string; amount: number; sstAmount: numb
 export function milestoneCollected(m: { status: string; amount: number; paidAmount?: number | null }): number {
   return m.paidAmount ?? (m.status === "PAID" ? m.amount : 0);
 }
+
+/**
+ * The next client payment to invoice: the first milestone (in schedule order) without an invoice. Held milestones are
+ * skipped, and so is a retention until its due date has come (it waits for the defects period).
+ */
+export function nextToInvoice<M extends { seq: number; status: string; invoice: unknown; retention?: boolean; dueDate?: Date | string | null }>(milestones: M[], now: Date = new Date()): M | null {
+  return (
+    [...milestones]
+      .sort((a, b) => a.seq - b.seq)
+      .find((m) => !m.invoice && m.status !== "HELD" && (!m.retention || (!!m.dueDate && new Date(m.dueDate) <= now))) ?? null
+  );
+}

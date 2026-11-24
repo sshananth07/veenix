@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRightLeft, Building2, Check, Home, MapPin, X } from "lucide-react";
-import { stageChecklist, type MemberDto } from "@veenix/shared";
+import { formatCurrency, nextToInvoice, stageChecklist, type MemberDto } from "@veenix/shared";
+import { RaiseInvoiceDialog } from "@/components/projects/payments/PaymentDialogs";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { cn, formatDate, toDateInput } from "@/lib/utils";
 import { PROJECT_STAGE_LABEL } from "@/lib/types";
@@ -193,6 +194,7 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
                 ) : (
                   <div className={cn("text-xs", current ? "font-medium text-primary" : "text-muted-foreground")}>{detail.text}</div>
                 )}
+                {current && stage === "WORK_IN_PROGRESS" && <NextPayment project={project} />}
                 {current && stage === "WORK_IN_PROGRESS" && (
                   <HandoverDialog projectId={project.id} defectsMonths={project.defectsMonths} checklist={stageChecklist(project, "COMPLETED")} />
                 )}
@@ -202,5 +204,19 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
         </ol>
       )}
     </section>
+  );
+}
+
+/** The next client payment to invoice, with Raise invoice. Nothing once every milestone is invoiced. */
+export function NextPayment({ project, className }: { project: ProjectDetail; className?: string }) {
+  const next = nextToInvoice(project.milestones);
+  if (!next) return null;
+  return (
+    <div className={cn("mt-2 flex flex-col items-center gap-1.5 text-xs", className)}>
+      <span className="text-muted-foreground">
+        Next payment: <span className="font-medium text-foreground">{next.name}</span>, {formatCurrency(next.amount)}
+      </span>
+      <RaiseInvoiceDialog milestone={next} einvoice={project.einvoiceEnabled} primary={false} />
+    </div>
   );
 }
