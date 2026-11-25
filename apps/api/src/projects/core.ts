@@ -42,6 +42,9 @@ const byProject = <T extends Lean>(rows: T[], id: string) => rows.filter((r) => 
 // Embedded lists come back in stored order; the screens expect seq order (as Prisma's orderBy gave them).
 const bySeq = <T extends Lean>(rows: T[]) => [...rows].sort((a, b) => a.seq - b.seq);
 
+/** Cancelled awards stay on record but out of everything that reads the live POs (package stage, costs, money owed). */
+const splitCancelled = (pos: Lean[]) => ({ purchaseOrders: pos.filter((p) => p.status !== "CANCELLED"), cancelledPurchaseOrders: pos.filter((p) => p.status === "CANCELLED") });
+
 /** The project page payload for one or many projects, with every query batched across all of them. */
 export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore[]; org: Org }> {
   const ids = projects.map((p) => p._id);
@@ -82,10 +85,10 @@ export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore
         ...(m as PaymentMilestoneDto), projectId: id, invoice: invoiceId ? invoiceById.get(invoiceId) ?? null : null, voidedInvoices: voidedFor(m.id),
       })),
       rfqs: rfqDtos,
-      purchaseOrders: byProject(pos, id).map((po) => {
+      ...splitCancelled(byProject(pos, id).map((po) => {
         const d = plain<Lean>(po);
         return { ...d, vendor: vendorById.get(d.vendorId), rfq: d.rfqId ? rfqById.get(d.rfqId) ?? null : null, milestones: bySeq(d.milestones).map((m: Lean) => ({ ...m, poId: d.id })) };
-      }),
+      })),
       quotations: byProject(quotations, id).map((q) => {
         const d = plain<Lean>(q);
         d.lineItems = bySeq(d.lineItems);

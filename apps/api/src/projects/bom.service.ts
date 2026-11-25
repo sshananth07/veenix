@@ -18,7 +18,7 @@ type Id = Types.ObjectId;
 async function deleteBlocker(projectId: Id, bomItemId: Id): Promise<string | null> {
   const rfq = await RfqModel.findOne({ projectId, bomItemId }).select("_id").lean();
   if (rfq) {
-    const po = await PurchaseOrderModel.findOne({ rfqId: rfq._id }).select("code").lean();
+    const po = await PurchaseOrderModel.findOne({ rfqId: rfq._id, status: { $ne: "CANCELLED" } }).select("code").lean();
     if (po) return `already has purchase order ${po.code}`;
   }
   if (await QuotationModel.exists({ projectId, status: "ACCEPTED", "lineItems.bomItemId": bomItemId })) {

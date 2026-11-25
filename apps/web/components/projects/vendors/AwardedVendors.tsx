@@ -2,7 +2,7 @@ import { ArrowDownToLine, Check, CheckCircle2, ExternalLink, FileText, Pencil, S
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { AttachInvoiceDialog, EditTermsDialog, RecordPaymentDialog } from "@/components/projects/vendors/VendorDialogs";
+import { AttachInvoiceDialog, CancelAwardDialog, EditTermsDialog, RecordPaymentDialog } from "@/components/projects/vendors/VendorDialogs";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
 type Bom = ProjectDetail["bomItems"][number];
@@ -61,6 +61,17 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                   </a>
                 </Button>
                 <SendDocumentButtons type="po" id={po.id} defaultEmail={po.vendor.email} defaultPhone={po.vendor.phone} small />
+                {paid === 0 && (
+                  <CancelAwardDialog
+                    po={po}
+                    vendorName={po.vendor.name}
+                    trigger={
+                      <Button variant="ghost" size="sm" className="text-muted-foreground">
+                        Cancel award
+                      </Button>
+                    }
+                  />
+                )}
                 {rfq && rfq.quotes.length > 0 && (
                   <details className="text-xs">
                     <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">RFQs and quotes ({rfq.quotes.length})</summary>
@@ -192,5 +203,26 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
         );
       })}
     </div>
+  );
+}
+
+/** Awards withdrawn from a vendor: kept on record, with why. */
+export function CancelledAwards({ pos, bomName }: { pos: NonNullable<ProjectDetail["cancelledPurchaseOrders"]>; bomName: (rfqId: string | null) => string }) {
+  return (
+    <ul className="divide-y rounded-xl border bg-card text-sm shadow-xs">
+      {pos.map((po) => (
+        <li key={po.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+          <a href={`/api/documents/po/${po.id}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+            {po.code}
+          </a>
+          <span className="min-w-0 flex-1 truncate">
+            {po.vendor.name} · {bomName(po.rfqId)}
+          </span>
+          <span className="tabular-nums text-muted-foreground line-through">{formatCurrency(po.amount)}</span>
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Cancelled{po.cancelledAt ? ` ${formatDate(po.cancelledAt)}` : ""}</span>
+          {po.cancelReason && <p className="basis-full text-xs text-muted-foreground">{po.cancelReason}</p>}
+        </li>
+      ))}
+    </ul>
   );
 }

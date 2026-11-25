@@ -51,11 +51,15 @@ const poSchema = new Schema(
     remarks: text(),
     status: { type: String, enum: PO_STATUSES, default: "ISSUED" },
     milestones: { type: [poMilestoneSchema], default: [] },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: text(),
+    cancelledBy: { type: ObjectId, default: null },
   },
   { collection: "purchase_orders", timestamps: true, optimisticConcurrency: true },
 );
 poSchema.index({ orgId: 1, code: 1 }, { unique: true });
-poSchema.index({ orgId: 1, rfqId: 1 }, { unique: true, partialFilterExpression: { rfqId: { $type: "objectId" } } }); // one PO per package
+// One live PO per package; a cancelled award stays on record beside the new one.
+poSchema.index({ orgId: 1, rfqId: 1 }, { unique: true, name: "one_live_po_per_rfq", partialFilterExpression: { rfqId: { $type: "objectId" }, status: { $in: PO_STATUSES.filter((s) => s !== "CANCELLED") } } });
 poSchema.index({ orgId: 1, projectId: 1 });
 poSchema.index({ orgId: 1, vendorId: 1 });
 poSchema.plugin(tenantPlugin, { projectField: "projectId" });

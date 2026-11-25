@@ -89,6 +89,8 @@ export interface PoMilestoneDto {
 export interface PurchaseOrderDto {
   id: Id; code: string; projectId: Id; rfqId: Id | null; vendorId: Id; description: string; qty: string; amount: Sen;
   issueDate: Date; deliveryBy: Date | null; remarks: string | null; status: PoStatus;
+  /** Set once CANCELLED: the award was withdrawn so the package could go to another vendor. */
+  cancelledAt?: Date | null; cancelReason?: string | null;
 }
 
 // ---- Quotations, VOs, billing, files -----------------------------------------
@@ -153,7 +155,9 @@ export interface ProjectCore extends ProjectDto {
   workItems: WorkItemDto[];
   bomItems: BomItemDto[];
   rfqs: (RfqDto & { bomItem: BomItemDto; quotes: (RfqQuoteDto & { vendor: VendorDto })[] })[];
+  /** Live POs only; cancelled ones are in cancelledPurchaseOrders, kept on record. */
   purchaseOrders: (PurchaseOrderDto & { vendor: VendorDto; rfq: RfqDto | null; milestones: PoMilestoneDto[] })[];
+  cancelledPurchaseOrders?: ProjectCore["purchaseOrders"];
   quotations: (QuotationDto & { lineItems: QuotationLineDto[]; events: QuotationEventDto[]; terms: QuotationTermDto[]; totals: QuotationTotals; termAmounts: Sen[] })[];
   variationOrders: (VariationOrderDto & { bomItem: BomItemDto | null })[];
   /** invoice is the live one; voidedInvoices are earlier ones voided for this milestone, oldest first. */

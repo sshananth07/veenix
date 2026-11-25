@@ -6,7 +6,7 @@ import { requireOrg } from "@/lib/session";
 import { getPackages } from "@/lib/procurement";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { AwardedVendors } from "@/components/projects/vendors/AwardedVendors";
+import { AwardedVendors, CancelledAwards } from "@/components/projects/vendors/AwardedVendors";
 import { InvitedVendorsTable } from "@/components/projects/vendors/InvitedVendorsTable";
 import { PackageSummaryCard } from "@/components/projects/vendors/PackageSummaryCard";
 
@@ -21,6 +21,7 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
 
   const invited = packages.flatMap((p) => (!p.po && p.rfq && p.rfq.quotes.length > 0 ? [{ bom: p.bom, rfq: p.rfq }] : []));
   const awarded = packages.flatMap((p) => (p.po ? [{ bom: p.bom, rfq: p.rfq, po: p.po }] : []));
+  const cancelled = project.cancelledPurchaseOrders ?? [];
   const invitedVendorCount = invited.reduce((s, i) => s + i.rfq.quotes.length, 0);
 
   if (packages.length === 0) {
@@ -88,6 +89,12 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
       {awarded.length > 0 && (
         <Section title="Awarded vendors" chip={`${awarded.length} awarded ${awarded.length === 1 ? "package" : "packages"}`}>
           <AwardedVendors items={awarded} />
+        </Section>
+      )}
+
+      {cancelled.length > 0 && (
+        <Section title="Cancelled awards" chip={`${cancelled.length} cancelled`}>
+          <CancelledAwards pos={cancelled} bomName={(rfqId) => project.bomItems.find((b) => b.id === project.rfqs.find((r) => r.id === rfqId)?.bomItemId)?.workPackage ?? "No package"} />
         </Section>
       )}
     </div>

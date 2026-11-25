@@ -24,7 +24,7 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
   const tab: TabKey = TABS.find((t) => t.key === searchParams.tab)?.key ?? "details";
   const trades = (vendor.type ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  const activePOs = vendor.purchaseOrders.filter((po) => po.status !== "PAID").length;
+  const activePOs = vendor.purchaseOrders.filter((po) => po.status === "ISSUED").length;
 
   const quoteDocs = vendor.rfqQuotes.flatMap((q) => [
     ...q.revisions.filter((r) => r.attachmentPath).map((r) => ({ key: r.id, href: `/api/uploads/quoterev/${r.id}`, name: r.attachmentName, label: `Round ${r.round}`, q })),

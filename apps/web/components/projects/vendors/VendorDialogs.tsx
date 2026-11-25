@@ -3,7 +3,7 @@
 import { senToInput } from "@veenix/shared";
 import { useState } from "react";
 import { Store } from "lucide-react";
-import { acceptQuote, attachVendorInvoice, quoteReceived, recordMilestonePayment, requestQuotes, reviseQuote, setPoTerms } from "@/actions/vendors";
+import { acceptQuote, attachVendorInvoice, cancelAward, quoteReceived, recordMilestonePayment, requestQuotes, reviseQuote, setPoTerms } from "@/actions/vendors";
 import { FormDialog } from "@/components/FormDialog";
 import { PaymentTermsEditor } from "@/components/projects/vendors/PaymentTermsEditor";
 import { Field } from "@/components/ui/field";
@@ -212,6 +212,24 @@ export function AcceptQuoteDialog({
       </Field>
       <Field label="Remarks (optional)" htmlFor="remarks" hint="Printed on the purchase order. Issuing it fixes the price.">
         <Textarea id="remarks" name="remarks" rows={4} placeholder="e.g. Include warranty, delivery terms, etc." />
+      </Field>
+    </FormDialog>
+  );
+}
+
+export function CancelAwardDialog({ po, vendorName, trigger }: { po: { id: string; code: string; amount: number }; vendorName: string; trigger: React.ReactNode }) {
+  return (
+    <FormDialog
+      trigger={trigger}
+      title={`Cancel the award to ${vendorName}?`}
+      description={`${po.code} for ${formatCurrency(po.amount)} is marked cancelled and kept on record. The package goes back to its quotes, so you can accept another vendor's. Tell ${vendorName} the PO is withdrawn.`}
+      submitLabel="Cancel award"
+      pendingLabel="Cancelling..."
+      destructive
+      action={(fd) => cancelAward(po.id, fd)}
+    >
+      <Field label="Reason" htmlFor="reason" required hint="Kept with the cancelled PO.">
+        <Textarea id="reason" name="reason" maxLength={300} rows={3} placeholder="e.g. Vendor can't start until March" required />
       </Field>
     </FormDialog>
   );

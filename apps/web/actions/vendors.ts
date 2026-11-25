@@ -105,6 +105,11 @@ export async function setPoTerms(poId: string, formData: FormData): Promise<Acti
   return apiAction(`/purchase-orders/${poId}/terms`, { method: "PUT", body: { terms: poTerms(formData) } }).then(project);
 }
 
+/** Withdraws an award so the package can go to another vendor's quote. The PO stays on record, cancelled. */
+export async function cancelAward(poId: string, formData: FormData): Promise<ActionResult> {
+  return apiAction(`/purchase-orders/${poId}/cancel`, { method: "POST", body: { reason: str(formData, "reason") } }).then(project);
+}
+
 // ---- Vendor invoice + payment against a milestone -------------------------
 
 export async function attachVendorInvoice(milestoneId: string, formData: FormData): Promise<ActionResult> {

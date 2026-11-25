@@ -88,7 +88,7 @@ export class DashboardService {
       LeadModel.find().select("status source createdAt").lean(),
       ProjectModel.find().select("name contractValue leadId").lean(),
       VendorModel.find().select("name").lean(),
-      PurchaseOrderModel.find().select("vendorId amount milestones.paidAmount").lean(),
+      PurchaseOrderModel.find({ status: { $ne: "CANCELLED" } }).select("vendorId amount milestones.paidAmount").lean(),
     ]);
     const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps discount").lean();
     const signedByProject = new Map(signed.map((q) => [String(q.projectId), q]));

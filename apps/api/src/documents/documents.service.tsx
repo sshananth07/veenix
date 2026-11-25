@@ -88,7 +88,7 @@ export class DocumentsService {
         const rfqs = type === "rfq" ? await RfqModel.find({ _id: id }).lean() : await RfqModel.find({ projectId: id }).sort({ createdAt: 1 }).lean();
         if (rfqs.length === 0) throw notFound("RFQ");
         const p = await project(rfqs[0].projectId);
-        const awarded = new Set((await PurchaseOrderModel.find({ rfqId: { $in: rfqs.map((r) => r._id) } }).select("rfqId").lean()).map((x) => String(x.rfqId)));
+        const awarded = new Set((await PurchaseOrderModel.find({ rfqId: { $in: rfqs.map((r) => r._id) }, status: { $ne: "CANCELLED" } }).select("rfqId").lean()).map((x) => String(x.rfqId)));
         const vendors = new Map((await VendorModel.find({ _id: { $in: rfqs.flatMap((r) => r.quotes.map((q) => q.vendorId)) } }).lean()).map((v) => [String(v._id), v.name]));
         const page = (r: (typeof rfqs)[number], vendorName: string) => {
           const bomItem = findSub(p.bomItems, r.bomItemId)!;

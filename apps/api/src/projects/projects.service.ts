@@ -36,7 +36,7 @@ async function moveStage(project: ProjectDoc, stage: ProjectStage, cancelReason:
 export class ProjectsService {
   async list(): Promise<ProjectListItemDto[]> {
     const projects = await ProjectModel.find().select("-workItems -bomItems").sort({ createdAt: -1 }).lean();
-    const pos = await PurchaseOrderModel.find({ projectId: { $in: projects.map((p) => p._id) } }).select("-milestones").lean();
+    const pos = await PurchaseOrderModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: { $ne: "CANCELLED" } }).select("-milestones").lean();
     return projects.map((p) => {
       const d = plain<ProjectListItemDto>(p);
       return { ...d, milestones: d.milestones.map((m) => ({ ...m, projectId: d.id })), purchaseOrders: pos.filter((po) => po.projectId.equals(p._id)).map((po) => plain(po)) } as ProjectListItemDto;

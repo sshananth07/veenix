@@ -32,7 +32,13 @@ export async function rfqWithQuote(quoteId: Id) {
 }
 
 async function assertNotAwarded(rfqId: Id, message = "This package has already been awarded") {
-  if (await PurchaseOrderModel.exists({ rfqId })) throw rule(message);
+  if (await PurchaseOrderModel.exists({ rfqId, status: { $ne: "CANCELLED" } })) throw rule(message);
+}
+
+/** cancelAward's checks, also run by the assistant before it shows a card. */
+export function assertCanCancelAward(po: { code: string; status?: string | null; milestones: { paidAmount?: number | null; status?: string | null }[] }) {
+  if (po.status === "CANCELLED") throw rule(`${po.code} is already cancelled`);
+  if (po.milestones.some((m) => m.status === "PAID" || (m.paidAmount ?? 0) > 0)) throw rule(`A payment has been recorded on ${po.code}, so the award can't be cancelled`);
 }
 
 /** acceptQuote's checks, also run by the assistant before it shows a card. */
@@ -44,11 +50,13 @@ export async function assertCanAccept(rfqId: Id, quote: { receivedAt?: Date | nu
 export async function poWithMilestone(milestoneId: Id) {
   const po = await PurchaseOrderModel.findOne({ "milestones._id": milestoneId });
   if (!po) throw notFound("Payment milestone");
+  if (po.status === "CANCELLED") throw rule(`${po.code} is cancelled, so it takes no invoices or payments`);
   return { po, milestone: findSub(po.milestones, milestoneId)! };
 }
 
 /** setPoTerms's check, also run by the assistant before it shows a card. */
-export function assertTermsEditable(po: { milestones: { status?: string | null }[] }) {
+export function assertTermsEditable(po: { code?: string; status?: string | null; milestones: { status?: string | null }[] }) {
+  if (po.status === "CANCELLED") throw rule(`${po.code ?? "This PO"} is cancelled`);
   if (po.milestones.some((m) => m.status !== "PENDING")) throw rule("Payment terms are locked once a vendor invoice has been attached");
 }
 
@@ -169,6 +177,31 @@ export class ProcurementService {
       await audit("quote.accepted", "purchase_order", po._id, { amount: po.amount, vendorId: String(quote.vendorId) }, po.projectId);
       touched(po.projectId);
       return { poId: String(po._id) };
+    });
+  }
+
+  /** Withdraws an award: the PO stays on record marked cancelled, and the package can be awarded from its other quotes. */
+  async cancelAward(poId: Id, input: { reason: string }) {
+    await tx(async () => {
+      const po = await PurchaseOrderModel.findById(poId);
+      if (!po) throw notFound("Purchase order");
+      assertCanCancelAward(po);
+      po.set({ status: "CANCELLED", cancelledAt: new Date(), cancelReason: input.reason, cancelledBy: ctx().userId });
+      await po.save();
+      const rfq = po.rfqId ? await RfqModel.findById(po.rfqId) : null;
+      if (rfq) {
+        for (const q of rfq.quotes) q.selected = false;
+        await rfq.save();
+      }
+      const project = await loadProject(po.projectId);
+      const bom = rfq ? findSub(project.bomItems, rfq.bomItemId) : undefined;
+      if (bom?.awarded && String(bom.awarded.poId) === String(po._id)) {
+        bom.awarded = null;
+        await project.save();
+        await refreshDraftQuotation(project);
+      }
+      await audit("po.cancelled", "purchase_order", po._id, { reason: input.reason, amount: po.amount, vendorId: String(po.vendorId) }, po.projectId);
+      touched(po.projectId);
     });
   }
 
