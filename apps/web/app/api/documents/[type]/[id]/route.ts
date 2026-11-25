@@ -3,7 +3,7 @@ import { apiToken, requireOrg } from "@/lib/session";
 export const runtime = "nodejs";
 
 // Old URL /api/documents/rfqs/<projectId> is the bundle.
-const TYPES: Record<string, string> = { quotation: "quotation", invoice: "invoice", po: "po", rfq: "rfq", rfqs: "rfq-bundle", vo: "vo" };
+const TYPES: Record<string, string> = { quotation: "quotation", invoice: "invoice", "credit-note": "credit-note", po: "po", rfq: "rfq", rfqs: "rfq-bundle", vo: "vo" };
 
 export async function GET(req: Request, props: { params: Promise<{ type: string; id: string }> }) {
   const params = await props.params;

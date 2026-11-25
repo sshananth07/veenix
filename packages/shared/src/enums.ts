@@ -23,7 +23,8 @@ export type VoStatus = (typeof VO_STATUSES)[number];
 export const MILESTONE_STATUSES = ["NOT_YET_DUE", "AWAITING_PAYMENT", "PAID", "HELD", "PENDING_SIGNOFF"] as const;
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 
-export const INVOICE_STATUSES = ["ISSUED", "SENT", "PARTIALLY_PAID", "PAID"] as const;
+// VOID: replaced by a credit note, or cancelled on MyInvois within 72 hours. Kept on record, never deleted.
+export const INVOICE_STATUSES = ["ISSUED", "SENT", "PARTIALLY_PAID", "PAID", "VOID"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 export const CLIENT_PAYMENT_METHODS = ["Bank transfer", "DuitNow QR", "FPX", "Cheque", "Cash"] as const;

@@ -9,7 +9,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-type DocType = "quotation" | "invoice" | "po" | "rfq" | "vo";
+type DocType = "quotation" | "invoice" | "credit-note" | "po" | "rfq" | "vo";
 
 /** Email the PDF as an attachment, or open WhatsApp with a 7-day download link. */
 /** small matches a size="sm" button beside it, e.g. in table rows. */

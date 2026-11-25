@@ -32,6 +32,7 @@ defineApprovalAction({
   validate: async ({ invoiceId, amountSen, receivedAt, method, reference }) => {
     const invoice = await InvoiceModel.findById(invoiceId).lean();
     if (!invoice) throw notFound("Invoice");
+    if (invoice.status === "VOID") throw rule(`${invoice.code} is void, so it can't take payments`);
     const project = await ProjectModel.findById(invoice.projectId).select("name milestones").lean();
     const milestone = project?.milestones.find((m) => m._id.equals(invoice.milestoneId));
     const balance = invoice.amount + invoice.sstAmount - invoicePaid(invoice);

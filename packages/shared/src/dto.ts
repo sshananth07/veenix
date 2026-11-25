@@ -138,6 +138,12 @@ export interface InvoiceDto {
   eInvoiceUuid: string | null; eInvoiceValidatedAt: Date | null;
   /** LHDN's public validation link (also the QR code's content), once VALID. */
   eInvoiceUrl: string | null; eInvoiceErrors: string[] | null;
+  /** Set once VOID, with the credit note that reversed it (null when MyInvois cancelled it within 72 hours instead). */
+  voidedAt: Date | null; voidReason: string | null; creditNote: CreditNoteDto | null;
+}
+export interface CreditNoteDto {
+  id: Id; code: string; issuedAt: Date; amount: Sen; sstAmount: Sen;
+  eInvoiceStatus: InvoiceDto["eInvoiceStatus"]; eInvoiceErrors: string[] | null;
 }
 export interface ProjectFileDto { id: Id; projectId: Id; name: string; path: string; size: number; contentType: string; createdAt: Date }
 
@@ -150,7 +156,8 @@ export interface ProjectCore extends ProjectDto {
   purchaseOrders: (PurchaseOrderDto & { vendor: VendorDto; rfq: RfqDto | null; milestones: PoMilestoneDto[] })[];
   quotations: (QuotationDto & { lineItems: QuotationLineDto[]; events: QuotationEventDto[]; terms: QuotationTermDto[]; totals: QuotationTotals; termAmounts: Sen[] })[];
   variationOrders: (VariationOrderDto & { bomItem: BomItemDto | null })[];
-  milestones: (PaymentMilestoneDto & { invoice: InvoiceDto | null })[];
+  /** invoice is the live one; voidedInvoices are earlier ones voided for this milestone, oldest first. */
+  milestones: (PaymentMilestoneDto & { invoice: InvoiceDto | null; voidedInvoices?: InvoiceDto[] })[];
   files: ProjectFileDto[];
 }
 /** GET /v1/projects/:id */

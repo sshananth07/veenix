@@ -20,6 +20,8 @@ export type InvoiceDocInput = {
   project: Project;
   milestoneName: string;
   issuedAt: Date;
+  /** Set for a credit note: the invoice it reverses, as LHDN validated it. */
+  credits?: { code: string; uuid: string } | null;
 };
 
 /** Problems LHDN would reject, worded for staff. Checked before anything is sent. */
@@ -49,7 +51,7 @@ function postalAddress(a: Address) {
 }
 
 export function buildInvoiceDocument(input: InvoiceDocInput) {
-  const { invoice, org, settings: s, project: p, milestoneName, issuedAt } = input;
+  const { invoice, org, settings: s, project: p, milestoneName, issuedAt, credits } = input;
   const iso = issuedAt.toISOString();
   const sst = invoice.sstAmount > 0 && !!s.sstNo;
   const taxCategory = [{ ID: v(sst ? "02" : "06"), TaxScheme: [{ ID: v("OTH", { schemeID: "UN/ECE 5153", schemeAgencyID: "6" }) }] }];
@@ -64,9 +66,10 @@ export function buildInvoiceDocument(input: InvoiceDocInput) {
       ID: v(invoice.code),
       IssueDate: v(iso.slice(0, 10)),
       IssueTime: v(`${iso.slice(11, 19)}Z`),
-      InvoiceTypeCode: v("01", { listVersionID: "1.1" }),
+      InvoiceTypeCode: v(credits ? "02" : "01", { listVersionID: "1.1" }), // 02: credit note
       DocumentCurrencyCode: v("MYR"),
       TaxCurrencyCode: v("MYR"),
+      ...(credits ? { BillingReference: [{ InvoiceDocumentReference: [{ ID: v(credits.code), UUID: v(credits.uuid) }] }] } : {}),
       AccountingSupplierParty: [{
         Party: [{
           IndustryClassificationCode: v(s.msicCode, { name: s.businessActivity }),

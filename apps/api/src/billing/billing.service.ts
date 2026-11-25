@@ -7,6 +7,8 @@ import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
 import { enqueue } from "../jobs/jobs";
 import { requestSubmission } from "../einvoice/einvoice.jobs";
+import { einvoiceSecrets, einvoiceSettings } from "../einvoice/einvoice.settings";
+import { cancelDocument, token } from "../einvoice/myinvois";
 import { audit } from "../audit/audit";
 import { nextCode } from "../counters/counters";
 import { changed } from "../live/live";
@@ -16,10 +18,13 @@ import { loadProject, loadProjectBy } from "../projects/project.model";
 import { QuotationModel } from "../quotations/quotation.model";
 import { UserModel } from "../users/user.model";
 import { InvoiceModel } from "./invoice.model";
+import { CreditNoteModel } from "./credit-note.model";
 import { applySchedule } from "./schedule";
 
 type Id = Types.ObjectId;
 const INVOICE_DUE_DAYS = 7;
+// LHDN lets the issuer cancel a validated e-invoice for 72 hours; after that only a credit note reverses it.
+const EINVOICE_CANCEL_MS = 72 * 3_600_000;
 type Invoice = NonNullable<Awaited<ReturnType<typeof loadInvoice>>>;
 
 /** The rate a project's milestones are invoiced at: the signed quotation's. Milestones from before quotations stored a rate fall back to the firm's. */
@@ -106,6 +111,7 @@ export class BillingService {
   async recordPayment(invoiceId: Id, input: { amount: number; receivedAt: Date; method: ClientPaymentMethod; reference: string | null }) {
     await tx(async () => {
       const invoice = await loadInvoice(invoiceId);
+      if (invoice.status === "VOID") throw rule(`${invoice.code} is void, so it can't take payments`);
       const balance = invoice.amount + invoice.sstAmount - invoicePaid(invoice);
       if (balance <= 0) throw rule("This invoice is already paid in full");
       if (input.amount > balance) throw rule(`That's more than the ${formatMoney2(balance)} still owed on this invoice`);
@@ -128,6 +134,61 @@ export class BillingService {
       payment.set({ reversedAt: new Date(), reversedBy: ctx().userId });
       await settle(invoice);
       await audit("invoice.payment_reversed", "invoice", invoice._id, { paymentId: String(paymentId), amount: payment.amount }, invoice.projectId);
+    });
+  }
+
+  /**
+   * Voids a wrong invoice and frees its milestone to be invoiced again. Both stay on record.
+   * A validated e-invoice under 72 hours old is cancelled on MyInvois; an older one gets a credit-note
+   * e-invoice that names the original. Without a validated e-invoice the credit note stays in Veenix.
+   */
+  async voidInvoice(invoiceId: Id, input: { reason: string }) {
+    const invoice = await loadInvoice(invoiceId);
+    if (invoice.status === "VOID") throw rule(`${invoice.code} is already void`);
+    if (invoicePaid(invoice) > 0) throw rule(`Reverse the payments recorded on ${invoice.code} before voiding it`);
+    const e = invoice.einvoice;
+    if (e.status === "SUBMITTED") throw rule(`LHDN is still validating ${invoice.code}. Try again once it's validated.`);
+    const validated = e.status === "VALID";
+    const settings = validated ? await einvoiceSettings() : null;
+    if (validated && !settings?.enabled) throw rule(`${invoice.code} is a validated e-invoice. Turn on e-invoicing in Settings first, so LHDN's copy is reversed too.`);
+    const cancel = validated && !!e.validatedAt && Date.now() - e.validatedAt.getTime() < EINVOICE_CANCEL_MS;
+
+    if (cancel) {
+      // Outside the transaction: LHDN's answer decides whether anything changes here.
+      // ponytail: if the save below then fails, a retry asks LHDN to cancel twice and is refused; mark it void by hand if that ever happens.
+      const s = { ...settings!, environment: (e.environment as "preprod" | "prod" | null) ?? settings!.environment };
+      try {
+        await cancelDocument(s, await token(s, await einvoiceSecrets()), e.uuid!, input.reason);
+      } catch (err) {
+        throw rule(`MyInvois didn't cancel ${invoice.code}: ${(err as Error).message.slice(0, 200)}`);
+      }
+    }
+
+    return tx(async () => {
+      const inv = await loadInvoice(invoiceId);
+      if (inv.status === "VOID") throw rule(`${inv.code} is already void`);
+      const now = new Date();
+      const creditNote = cancel ? null : (await CreditNoteModel.create([{
+        code: await nextCode("CN"), projectId: inv.projectId, milestoneId: inv.milestoneId, invoiceId: inv._id, reason: input.reason, issuedAt: now,
+        amount: inv.amount, sstAmount: inv.sstAmount, sstBps: inv.sstBps,
+      }]))[0];
+      inv.set({ status: "VOID", voidedAt: now, voidReason: input.reason, voidedBy: ctx().userId, creditNoteId: creditNote?._id ?? null });
+      if (cancel) inv.set("einvoice", { ...inv.toObject().einvoice, status: "CANCELLED" });
+      await inv.save();
+
+      const project = await loadProject(inv.projectId);
+      findSub(project.milestones, inv.milestoneId)?.set({ invoiceId: null, status: "AWAITING_PAYMENT", paidAmount: 0 });
+      await project.save();
+
+      const einvoice = cancel ? "cancelled" : validated ? "credit_note" : "none";
+      await audit("invoice.voided", "invoice", inv._id, { reason: input.reason, creditNote: creditNote?.code ?? null, einvoice }, inv.projectId);
+      if (creditNote) {
+        await audit("credit_note.issued", "credit_note", creditNote._id, { invoice: inv.code, amount: inv.amount + inv.sstAmount }, inv.projectId);
+        await enqueue("document.snapshot", { type: "credit-note", id: String(creditNote._id) });
+        if (validated) await enqueue("einvoice.submit", { creditNoteId: String(creditNote._id) });
+      }
+      changed({ kind: "project", projectId: String(inv.projectId) });
+      return { creditNoteId: creditNote ? String(creditNote._id) : null, creditNoteCode: creditNote?.code ?? null, cancelled: cancel };
     });
   }
 }

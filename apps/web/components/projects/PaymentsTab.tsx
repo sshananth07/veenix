@@ -7,8 +7,8 @@ import { ActionButton } from "@/components/ActionButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MilestoneScheduleDialog } from "@/components/projects/payments/MilestoneScheduleDialog";
-import { RaiseInvoiceDialog, RecordPaymentDialog, ReversePaymentDialog } from "@/components/projects/payments/PaymentDialogs";
-import { setMilestoneRetention, submitEinvoice } from "@/actions/milestones";
+import { RaiseInvoiceDialog, RecordPaymentDialog, ReversePaymentDialog, VoidInvoiceDialog } from "@/components/projects/payments/PaymentDialogs";
+import { setMilestoneRetention, submitCreditNoteEinvoice, submitEinvoice } from "@/actions/milestones";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
 type Milestone = ProjectDetail["milestones"][number];
@@ -150,6 +150,9 @@ function MilestoneRow({ m, projectId, active, einvoice }: { m: Milestone; projec
         ) : (
           <span className="text-muted-foreground">-</span>
         )}
+        {m.voidedInvoices?.map((v) => (
+          <VoidedInvoice key={v.id} invoice={v} />
+        ))}
       </td>
       <td className="px-2 py-3">
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${status.pill}`}>{status.label}</span>
@@ -239,7 +242,36 @@ function TaxInvoiceCard({ project, milestone }: { project: ProjectDetail; milest
             <RecordPaymentDialog invoice={invoice} milestoneName={milestone.name} trigger={<Button className="w-full">Record payment</Button>} />
           </>
         )}
+        <VoidInvoiceDialog invoice={invoice} />
       </div>
+    </div>
+  );
+}
+
+/** An earlier invoice for this milestone, voided: kept on record with the credit note that reversed it. */
+function VoidedInvoice({ invoice }: { invoice: NonNullable<Milestone["invoice"]> }) {
+  const cn = invoice.creditNote;
+  return (
+    <div className="mt-1 text-xs text-muted-foreground" title={invoice.voidReason ?? undefined}>
+      <a href={`/api/documents/invoice/${invoice.id}`} target="_blank" rel="noreferrer" className="line-through hover:underline">
+        {invoice.code}
+      </a>{" "}
+      void{invoice.voidedAt ? ` ${formatDate(invoice.voidedAt)}` : ""}
+      {cn ? (
+        <>
+          {" · "}
+          <a href={`/api/documents/credit-note/${cn.id}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+            {cn.code}
+          </a>
+          {cn.eInvoiceStatus === "INVALID" && (
+            <ActionButton variant="link" size="sm" className="h-auto px-1 text-xs text-red-700" action={submitCreditNoteEinvoice.bind(null, cn.id)} pendingLabel="Submitting..." title={cn.eInvoiceErrors?.join(" · ")}>
+              LHDN rejected it, resubmit
+            </ActionButton>
+          )}
+        </>
+      ) : (
+        invoice.eInvoiceStatus === "CANCELLED" && " · cancelled on MyInvois"
+      )}
     </div>
   );
 }

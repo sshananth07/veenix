@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { Banknote, Building2, FileText, QrCode, Smartphone, Undo2 } from "lucide-react";
-import { CLIENT_PAYMENT_METHODS, parseRinggit, senToInput, type ClientPaymentDto } from "@veenix/shared";
-import { raiseInvoice, recordClientPayment, reverseClientPayment } from "@/actions/milestones";
+import { CLIENT_PAYMENT_METHODS, parseRinggit, senToInput, type ClientPaymentDto, type InvoiceDto } from "@veenix/shared";
+import { raiseInvoice, recordClientPayment, reverseClientPayment, voidInvoice } from "@/actions/milestones";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { cn, formatDate, formatMoney2, toDateInput } from "@/lib/utils";
 
 const METHOD_ICON = { "Bank transfer": Building2, "DuitNow QR": QrCode, FPX: Smartphone, Cheque: FileText, Cash: Banknote } as const;
@@ -134,5 +135,52 @@ export function ReversePaymentDialog({ invoiceId, payment }: { invoiceId: string
       destructive
       action={() => reverseClientPayment(invoiceId, payment.id)}
     />
+  );
+}
+
+// LHDN lets the issuer cancel a validated e-invoice for 72 hours; after that a credit note reverses it.
+const CANCEL_WINDOW_MS = 72 * 3_600_000;
+
+/** What voiding does to this invoice, worded for the person about to do it. */
+function voidOutcome(invoice: InvoiceDto) {
+  const total = formatMoney2(invoice.amount + invoice.sstAmount);
+  if (invoice.eInvoiceStatus === "VALID") {
+    const validated = invoice.eInvoiceValidatedAt ? new Date(invoice.eInvoiceValidatedAt).getTime() : 0;
+    if (Date.now() - validated < CANCEL_WINDOW_MS) return `Its e-invoice was validated under 72 hours ago, so it is cancelled on LHDN MyInvois. No credit note is needed.`;
+    return `Issues a credit note for ${total} (SST included) and submits it to LHDN MyInvois against the original e-invoice.`;
+  }
+  return `Issues a credit note for ${total} (SST included), numbered in its own sequence.`;
+}
+
+export function VoidInvoiceDialog({ invoice }: { invoice: InvoiceDto }) {
+  const paid = invoice.paidAmount > 0;
+  const validating = invoice.eInvoiceStatus === "SUBMITTED";
+  return (
+    <FormDialog
+      trigger={
+        <Button variant="outline" size="sm" className="w-full">
+          Void invoice
+        </Button>
+      }
+      title={`Void ${invoice.code}?`}
+      description={
+        paid
+          ? `${formatMoney2(invoice.paidAmount)} has been recorded against this invoice. Reverse those payments first, then void it.`
+          : validating
+            ? "LHDN is still validating this e-invoice. Void it once it's validated."
+            : `For an invoice raised in error. ${voidOutcome(invoice)} Both stay on record, and the milestone can be invoiced again.`
+      }
+      submitLabel="Void invoice"
+      pendingLabel="Voiding..."
+      destructive
+      disabled={paid || validating}
+      action={(fd) => voidInvoice(invoice.id, fd)}
+    >
+      {!paid && !validating && (
+        <Field label="Reason" htmlFor="reason" required hint="Printed on the credit note and sent to LHDN with a cancellation.">
+          <Textarea id="reason" name="reason" maxLength={300} rows={3} placeholder="e.g. Billed to the wrong client name" required />
+        </Field>
+      )}
+    </FormDialog>
   );
 }

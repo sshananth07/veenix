@@ -59,6 +59,15 @@ export async function getSubmission(s: Settings, accessToken: string, uid: strin
   return { status: body.overallStatus as string, documents: (body.documentSummary ?? []) as { uuid: string; status: string; longId?: string; dateTimeValidated?: string }[] };
 }
 
+/** The issuer cancels a validated document, which LHDN allows only within 72 hours of validation. */
+export async function cancelDocument(s: Settings, accessToken: string, uuid: string, reason: string) {
+  await call(s, `/api/v1.0/documents/state/${uuid}/state`, {
+    method: "PUT",
+    headers: { ...auth(accessToken), "content-type": "application/json" },
+    body: JSON.stringify({ status: "cancelled", reason: reason.slice(0, 300) }),
+  });
+}
+
 /** Only for an invalid document: the SDK reserves this endpoint for fetching validation errors. */
 export async function documentDetails(s: Settings, accessToken: string, uuid: string) {
   return (await call(s, `/api/v1.0/documents/${uuid}/details`, { headers: auth(accessToken) })) as {

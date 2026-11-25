@@ -4,6 +4,8 @@ import { VariationOrderModel } from "../variations/variation-order.model";
 import { BillingService } from "./billing.service";
 import { VariationsService } from "../variations/variations.service";
 import { InvoiceModel } from "./invoice.model";
+import { CreditNoteModel } from "./credit-note.model";
+import { AuditModel } from "../audit/audit";
 import { ProjectModel } from "../projects/project.model";
 import { QuotationModel } from "../quotations/quotation.model";
 import { OrgModel } from "../orgs/org.model";
@@ -130,5 +132,38 @@ describe("billing and variation orders", () => {
     const after = (await r(() => ProjectModel.findById(p._id).lean()))!;
     expect([after.contractValue, after.milestones.length]).toEqual([100_000, 0]);
     expect((await read(await r(async () => new Types.ObjectId((await vos.create(p._id, { ...vo, cost: 0, price: 50_000 })).id))))!.cost).toBe(0); // no cost, on purpose
+  });
+
+  it("voids a wrong invoice with a credit note for the same amount and SST, and frees its milestone", async () => {
+    const o = newId();
+    const r = <T>(fn: () => Promise<T>) => asOrg(o, fn);
+    await OrgModel.create([{ _id: o, companyName: "T", createdBy: newId() }]);
+    const [p] = await r(() => ProjectModel.create([{ code: "PRJ-2026-0006", name: "Void", clientName: "F", siteAddress: "w", contractValue: 108_000, milestones: [{ seq: 1, name: "Deposit", amount: 108_000, status: "AWAITING_PAYMENT" }] }]));
+    await r(() => QuotationModel.create([{ code: "QT-2026-0006", revision: 1, sstBps: 800, projectId: p._id, status: "ACCEPTED" }]));
+    const milestoneId = p.milestones[0]._id;
+    const first = new Types.ObjectId((await r(() => billing.generateInvoice(milestoneId))).invoiceId);
+
+    await r(() => billing.recordPayment(first, { amount: 1_000, receivedAt: new Date(), method: "Cash", reference: null }));
+    await expect(r(() => billing.voidInvoice(first, { reason: "Wrong client" }))).rejects.toThrow("Reverse the payments");
+    const paidRow = (await r(() => InvoiceModel.findById(first).lean()))!.payments[0]._id;
+    await r(() => billing.reversePayment(first, paidRow));
+
+    const { creditNoteCode, cancelled } = await r(() => billing.voidInvoice(first, { reason: "Wrong client" }));
+    expect([creditNoteCode, cancelled]).toEqual([expect.stringMatching(/^CN-\d{4}-0001$/), false]);
+    const cn = (await r(() => CreditNoteModel.findOne({ invoiceId: first }).lean()))!;
+    expect([cn.amount, cn.sstAmount, cn.sstBps, cn.reason]).toEqual([100_000, 8_000, 800, "Wrong client"]);
+    expect(await r(() => InvoiceModel.findById(first).lean())).toMatchObject({ status: "VOID", voidReason: "Wrong client", creditNoteId: cn._id });
+    expect((await r(() => ProjectModel.findById(p._id).lean()))!.milestones[0]).toMatchObject({ status: "AWAITING_PAYMENT", invoiceId: null });
+    await expect(r(() => billing.voidInvoice(first, { reason: "Again" }))).rejects.toThrow("already void");
+    await expect(r(() => billing.recordPayment(first, { amount: 1_000, receivedAt: new Date(), method: "Cash", reference: null }))).rejects.toThrow("is void");
+
+    // The milestone can be invoiced again; both invoices and the credit note stay on record.
+    const second = (await r(() => billing.generateInvoice(milestoneId))).invoiceId;
+    expect(second).not.toBe(String(first));
+    expect(await r(() => InvoiceModel.countDocuments({ milestoneId }))).toBe(2);
+    const [core] = (await r(async () => buildCores([(await ProjectModel.findById(p._id).lean())!]))).cores;
+    expect(core.milestones[0].invoice?.id).toBe(second);
+    expect(core.milestones[0].voidedInvoices?.map((i) => [i.status, i.creditNote?.code])).toEqual([["VOID", creditNoteCode]]);
+    expect(await r(() => AuditModel.countDocuments({ action: { $in: ["invoice.voided", "credit_note.issued"] } }))).toBe(2);
   });
 });

@@ -15,6 +15,7 @@ import "./procurement/purchase-order.model";
 import "./quotations/quotation.model";
 import "./variations/variation-order.model";
 import "./billing/invoice.model";
+import "./billing/credit-note.model";
 import "./files/file.model";
 import "./documents/document.model";
 import "./updates/site-update.model";
