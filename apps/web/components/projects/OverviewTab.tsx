@@ -35,14 +35,14 @@ const TAB_ICON: Partial<Record<ProjectTabKey, typeof Hammer>> = {
   payments: HandCoins,
 };
 
-function timelineHint(start: Date | null, handover: Date | null) {
+/** "Starts in" sits under the start date; days to (or past) handover under the estimated completion. */
+function timelineHints(start: Date | null, handover: Date | null) {
   const now = new Date();
-  if (start && start > now) return `Starts in ${daysBetween(now, start)} days`;
-  if (handover) {
-    const left = daysBetween(now, handover);
-    return left >= 0 ? `${left} days to handover` : `${Math.abs(left)} days past handover`;
-  }
-  return null;
+  const left = handover ? daysBetween(now, handover) : null;
+  return {
+    start: start && start > now ? `Starts in ${daysBetween(now, start)} days` : null,
+    handover: left == null ? null : left >= 0 ? `${left} days to handover` : `${Math.abs(left)} days past handover`,
+  };
 }
 
 export function OverviewTab({
@@ -72,7 +72,7 @@ export function OverviewTab({
   const collectedPct = project.contractValue > 0 ? Math.min(100, (collected / project.contractValue) * 100) : 0;
   const outstanding = Math.max(0, project.contractValue - collected);
   const vendorPaidPct = vendorCommitted > 0 ? Math.min(100, (vendorPaid / vendorCommitted) * 100) : 0;
-  const hint = timelineHint(project.targetStart, project.targetHandover);
+  const hints = timelineHints(project.targetStart, project.targetHandover);
   const budget = project.budgetMin != null && project.budgetMax != null ? `${formatCurrency(project.budgetMin)} to ${formatCurrency(project.budgetMax)}` : null;
 
   const count = (...stages: string[]) => packages.filter((p) => stages.includes(p.stage)).length;
@@ -150,8 +150,8 @@ export function OverviewTab({
     { label: "Client name", value: project.clientName },
     { label: "Phone number", value: project.clientPhone || "Not saved" },
     ...(project.clientEmail ? [{ label: "Email", value: project.clientEmail }] : []),
-    { label: "Project start date", value: project.targetStart ? formatDate(project.targetStart) : "Not set", hint: project.targetStart ? hint : null },
-    { label: "Estimated completion", value: project.targetHandover ? formatDate(project.targetHandover) : "Not set", hint: !project.targetStart ? hint : null },
+    { label: "Project start date", value: project.targetStart ? formatDate(project.targetStart) : "Not set", hint: hints.start },
+    { label: "Estimated completion", value: project.targetHandover ? formatDate(project.targetHandover) : "Not set", hint: hints.handover },
     ...(project.surveyAt ? [{ label: "Site survey", value: formatDate(project.surveyAt) }] : []),
     ...(budget ? [{ label: "Client budget", value: budget }] : []),
     ...(project.campaign ? [{ label: "Campaign", value: project.campaign }] : []),

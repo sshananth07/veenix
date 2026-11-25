@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircle, Building2, CheckCircle2, CircleDollarSign, Download, ExternalLink, Hourglass, QrCode, Smartphone } from "lucide-react";
+import { AlertCircle, Building2, CheckCircle2, CircleDollarSign, Download, ExternalLink, Hourglass, QrCode } from "lucide-react";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { milestoneCollected, mytStartOfDay } from "@veenix/shared";
 import { cn, formatCurrency, formatDate, formatMoney2 } from "@/lib/utils";
@@ -206,9 +206,9 @@ function TaxInvoiceCard({ project, milestone }: { project: ProjectDetail; milest
         <div>
           <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">SST breakdown</div>
           <dl className="space-y-1.5">
-            <Row label="Taxable amount (RM)" value={formatCurrency(invoice.amount).replace("RM ", "")} />
-            <Row label={`SST ${invoice.sstBps / 100}% (RM)`} value={formatCurrency(invoice.sstAmount).replace("RM ", "")} />
-            <Row label="Total amount (RM)" value={formatCurrency(total).replace("RM ", "")} bold />
+            <Row label="Taxable amount (RM)" value={formatMoney2(invoice.amount).replace("RM ", "")} />
+            <Row label={`SST ${invoice.sstBps / 100}% (RM)`} value={formatMoney2(invoice.sstAmount).replace("RM ", "")} />
+            <Row label="Total amount (RM)" value={formatMoney2(total).replace("RM ", "")} bold />
           </dl>
         </div>
 
@@ -217,27 +217,25 @@ function TaxInvoiceCard({ project, milestone }: { project: ProjectDetail; milest
         {balance > 0 && (
           <>
             <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">How the client pays</div>
-              <div className="grid grid-cols-3 gap-2">
-                <PayMethod icon={QrCode} label="DuitNow QR" sub="Scan and pay" />
-                <PayMethod icon={Smartphone} label="FPX" sub="Online banking" />
-                <PayMethod icon={Building2} label="Bank transfer" sub="RHB / Maybank / CIMB" />
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {project.bankTransfer ? (
-                  <>
-                    {project.bankTransfer}, quoting {invoice.code} as the reference.
-                  </>
-                ) : (
-                  <>
-                    No bank account is saved yet.{" "}
-                    <Link href="/settings" className="font-medium text-primary hover:underline">
-                      Add it in Settings
-                    </Link>{" "}
-                    so invoices tell the client where to pay.
-                  </>
-                )}
-              </p>
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">How the client pays</div>
+              <ul className="space-y-1.5 text-xs text-muted-foreground">
+                <PayMethod icon={Building2}>
+                  {project.bankTransfer ? (
+                    <>
+                      {project.bankTransfer}, quoting {invoice.code} as the reference.
+                    </>
+                  ) : (
+                    <>
+                      No bank account is saved yet.{" "}
+                      <Link href="/settings" className="font-medium text-primary hover:underline">
+                        Add it in Settings
+                      </Link>{" "}
+                      so invoices tell the client where to pay.
+                    </>
+                  )}
+                </PayMethod>
+                <PayMethod icon={QrCode}>DuitNow QR and FPX also accepted on request.</PayMethod>
+              </ul>
             </div>
             <RecordPaymentDialog invoice={invoice} milestoneName={milestone.name} trigger={<Button className="w-full">Record payment</Button>} />
           </>
@@ -303,8 +301,8 @@ function PaymentHistory({ invoice, balance }: { invoice: NonNullable<Milestone["
         </ul>
       )}
       <dl className="mt-2 space-y-1.5">
-        <Row label="Received (RM)" value={formatCurrency(invoice.paidAmount).replace("RM ", "")} />
-        <Row label="Balance (RM)" value={formatCurrency(balance).replace("RM ", "")} bold />
+        <Row label="Received (RM)" value={formatMoney2(invoice.paidAmount).replace("RM ", "")} />
+        <Row label="Balance (RM)" value={formatMoney2(balance).replace("RM ", "")} bold />
       </dl>
     </div>
   );
@@ -409,12 +407,12 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
   );
 }
 
-function PayMethod({ icon: Icon, label, sub }: { icon: typeof QrCode; label: string; sub: string }) {
+/** A line of payment information: read-only, so it isn't styled like a button. */
+function PayMethod({ icon: Icon, children }: { icon: typeof QrCode; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-1 rounded-lg border bg-muted/30 px-2 py-3 text-center">
-      <Icon className="h-4 w-4 text-primary" />
-      <span className="text-xs font-medium">{label}</span>
-      <span className="text-[10px] text-muted-foreground">{sub}</span>
-    </div>
+    <li className="flex items-start gap-2">
+      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <span>{children}</span>
+    </li>
   );
 }

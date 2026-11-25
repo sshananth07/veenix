@@ -32,7 +32,7 @@ export function MarkupSettingsCard({ settings }: { settings: { defaultMarkupPct:
         className="grid gap-5"
       >
         <PctField id="defaultMarkupPct" label="Default markup (%)" value={defaultPct} onChange={setDefaultPct} hint="Applied to every line when a quotation is first created." />
-        <PctField id="minMarkupPct" label="Minimum markup (%)" value={minPct} onChange={setMinPct} hint="Applied when project margin is below minimum." />
+        <PctField id="minMarkupPct" label="Minimum markup (%)" value={minPct} onChange={setMinPct} hint="Quotation lines below this markup are flagged." />
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={pending}>

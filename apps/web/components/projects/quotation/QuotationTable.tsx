@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, ChevronDown, Pencil } from "lucide-react";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { unitPrice } from "@/lib/quotation";
-import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatMoney2, formatNumber } from "@/lib/utils";
 import { LineMarkupDialog } from "@/components/projects/quotation/QuotationDialogs";
 
 type Line = ProjectDetail["quotations"][number]["lineItems"][number];
@@ -13,6 +13,8 @@ type Group = { name: string; lines: Line[]; subtotal: number; cost: number };
 // "RM 1,400" -> "1,400": the column header already says (RM), so the RM
 // prefix would just repeat itself on every row.
 const num = (v: number) => formatCurrency(v).replace(/^RM\s*/, "");
+// Per-unit figures keep their sen; line totals are whole ringgit.
+const unit = (v: number) => formatMoney2(v).replace(/^RM\s*/, "");
 
 export function QuotationTable({
   groups,
@@ -35,8 +37,9 @@ export function QuotationTable({
             <th className="w-8 px-3 py-2.5" />
             <th className="px-2 py-2.5 font-medium">Item</th>
             <th className="px-2 py-2.5 font-medium">Qty</th>
-            {!clientView && <th className="px-2 py-2.5 font-medium">Your cost (RM)</th>}
+            {!clientView && <th className="px-2 py-2.5 font-medium">Cost (RM)</th>}
             {!clientView && <th className="px-2 py-2.5 font-medium">Markup</th>}
+            {!clientView && <th className="px-2 py-2.5 font-medium">Unit cost (RM)</th>}
             <th className="px-2 py-2.5 font-medium">Unit price (RM)</th>
             <th className="px-2 py-2.5 font-medium">Amount (RM)</th>
             {!clientView && <th className="px-2 py-2.5 font-medium">Profit (RM / %)</th>}
@@ -45,7 +48,7 @@ export function QuotationTable({
         </thead>
         {groups.map((g) => {
           const isCollapsed = collapsed[g.name];
-          const cols = 3 + (clientView ? 0 : 3) + (editable ? 1 : 0);
+          const cols = 5 + (clientView ? 0 : 4) + (editable ? 1 : 0);
           return (
             <tbody key={g.name} className="border-b last:border-b-0">
               <tr>
@@ -87,7 +90,8 @@ export function QuotationTable({
                           </span>
                         </td>
                       )}
-                      <td className="px-2 py-2.5 tabular-nums text-muted-foreground">{num(unitPrice(l.clientPrice, l.qty))}</td>
+                      {!clientView && <td className="px-2 py-2.5 tabular-nums text-muted-foreground">{unit(unitPrice(l.bomCost, l.qty))}</td>}
+                      <td className="px-2 py-2.5 tabular-nums text-muted-foreground">{unit(unitPrice(l.clientPrice, l.qty))}</td>
                       <td className="px-2 py-2.5 font-medium tabular-nums">{num(l.clientPrice)}</td>
                       {!clientView && (
                         <td className="px-2 py-2.5 tabular-nums">

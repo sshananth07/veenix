@@ -1,7 +1,7 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import { styles } from "./styles";
 import { Letterhead, MetaGrid, Footer } from "./Letterhead";
-import { formatCurrency, formatDate, formatMoney2, formatNumber } from "@veenix/shared";
+import { formatMoney2, formatDate, formatNumber } from "@veenix/shared";
 import { groupByWorkItem, quotationTotals, unitPrice } from "@veenix/shared";
 import { allocate } from "@veenix/shared";
 
@@ -60,7 +60,7 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
                 <Text style={[styles.td, styles.colDesc, { fontWeight: 700 }]}>{g.name}</Text>
                 <Text style={[styles.td, styles.colQty]} />
                 <Text style={[styles.td, styles.colPrice]} />
-                <Text style={[styles.td, styles.colTotal, { fontWeight: 700 }]}>{formatCurrency(g.subtotal)}</Text>
+                <Text style={[styles.td, styles.colTotal, { fontWeight: 700 }]}>{formatMoney2(g.subtotal)}</Text>
               </View>
               {g.lines.map((l, i) => (
                 <View key={i} style={styles.tableRow}>
@@ -69,7 +69,7 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
                     {formatNumber(l.qty)} {l.unit}
                   </Text>
                   <Text style={[styles.td, styles.colPrice]}>{formatMoney2(unitPrice(l.clientPrice, l.qty))}</Text>
-                  <Text style={[styles.td, styles.colTotal]}>{formatCurrency(l.clientPrice)}</Text>
+                  <Text style={[styles.td, styles.colTotal]}>{formatMoney2(l.clientPrice)}</Text>
                 </View>
               ))}
             </View>
@@ -79,21 +79,21 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
         <View style={styles.totalsBlock}>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>Subtotal</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(subtotal)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(subtotal)}</Text>
           </View>
           {discount > 0 && (
             <View style={styles.totalsRow}>
               <Text style={styles.totalsLabel}>Discount</Text>
-              <Text style={styles.totalsValue}>{`- ${formatCurrency(discount)}`}</Text>
+              <Text style={styles.totalsValue}>{`- ${formatMoney2(discount)}`}</Text>
             </View>
           )}
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>{`SST ${sstBps / 100}%`}</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(sst)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(sst)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandTotalLabel}>Contract Sum</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(total)}</Text>
+            <Text style={styles.grandTotalValue}>{formatMoney2(total)}</Text>
           </View>
         </View>
 
@@ -113,7 +113,7 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
                 </Text>
                 <Text style={[styles.td, { width: "34%" }]}>{t.trigger}</Text>
                 <Text style={[styles.td, { width: "10%", textAlign: "right" }]}>{t.pct}%</Text>
-                <Text style={[styles.td, { width: "26%", textAlign: "right" }]}>{formatCurrency(termAmounts[i])}</Text>
+                <Text style={[styles.td, { width: "26%", textAlign: "right" }]}>{formatMoney2(termAmounts[i])}</Text>
               </View>
             ))}
           </View>

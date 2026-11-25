@@ -1,7 +1,7 @@
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import { styles } from "./styles";
 import { Letterhead, MetaGrid, Footer } from "./Letterhead";
-import { bankTransferLine, formatCurrency, formatDate } from "@veenix/shared";
+import { bankTransferLine, formatMoney2, formatDate } from "@veenix/shared";
 
 interface InvoicePdfProps {
   company: { companyName: string; companyAddress: string; companyReg: string; companyPhone: string; bankName: string; bankAccountName: string; bankAccount: string };
@@ -50,22 +50,22 @@ export function InvoicePdf({ company, invoice, qr, milestoneName, project, sstBp
           </View>
           <View style={styles.tableRow}>
             <Text style={[styles.td, styles.colDesc]}>{milestoneName}</Text>
-            <Text style={[styles.td, styles.colTotal]}>{formatCurrency(invoice.amount)}</Text>
+            <Text style={[styles.td, styles.colTotal]}>{formatMoney2(invoice.amount)}</Text>
           </View>
         </View>
 
         <View style={styles.totalsBlock}>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>Subtotal</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(invoice.amount)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(invoice.amount)}</Text>
           </View>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>{`SST @ ${sstBps / 100}%`}</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(invoice.sstAmount)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(invoice.sstAmount)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandTotalLabel}>Total Due</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(total)}</Text>
+            <Text style={styles.grandTotalValue}>{formatMoney2(total)}</Text>
           </View>
         </View>
 
@@ -128,22 +128,22 @@ export function CreditNotePdf({ company, creditNote: cn, invoice, milestoneName,
           </View>
           <View style={styles.tableRow}>
             <Text style={[styles.td, styles.colDesc]}>{`Reverses ${against || "the original invoice"} in full: ${milestoneName}`}</Text>
-            <Text style={[styles.td, styles.colTotal]}>{formatCurrency(cn.amount)}</Text>
+            <Text style={[styles.td, styles.colTotal]}>{formatMoney2(cn.amount)}</Text>
           </View>
         </View>
 
         <View style={styles.totalsBlock}>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>Subtotal</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(cn.amount)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(cn.amount)}</Text>
           </View>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>{`SST @ ${cn.sstBps / 100}%`}</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(cn.sstAmount)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(cn.sstAmount)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandTotalLabel}>Total Credited</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(total)}</Text>
+            <Text style={styles.grandTotalValue}>{formatMoney2(total)}</Text>
           </View>
         </View>
 

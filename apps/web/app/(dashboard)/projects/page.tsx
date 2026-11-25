@@ -107,7 +107,7 @@ export default async function ProjectsPage() {
                             <span className="truncate">{place}</span>
                           </span>
                         )}
-                        <span className="shrink-0 whitespace-nowrap">{daysInStage(p.stageEnteredAt)}d</span>
+                        <span className="shrink-0 whitespace-nowrap">{daysInStage(p.stageEnteredAt)} days in stage</span>
                       </div>
                     </Link>
                   );

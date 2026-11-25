@@ -1,5 +1,5 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
-import { formatCurrency, formatDate, splitSstInclusive } from "@veenix/shared";
+import { formatMoney2, formatDate, splitSstInclusive } from "@veenix/shared";
 import { styles } from "./styles";
 import { Letterhead, MetaGrid, Footer } from "./Letterhead";
 
@@ -56,15 +56,15 @@ export function VoPdf({ company, vo, project, contractRef, sstBps }: VoPdfProps)
         <View style={styles.totalsBlock}>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>Price</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(price)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(price)}</Text>
           </View>
           <View style={styles.totalsRow}>
             <Text style={styles.totalsLabel}>{`SST ${sstBps / 100}%`}</Text>
-            <Text style={styles.totalsValue}>{formatCurrency(sst)}</Text>
+            <Text style={styles.totalsValue}>{formatMoney2(sst)}</Text>
           </View>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandTotalLabel}>Added to Contract</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(vo.amount)}</Text>
+            <Text style={styles.grandTotalValue}>{formatMoney2(vo.amount)}</Text>
           </View>
         </View>
 

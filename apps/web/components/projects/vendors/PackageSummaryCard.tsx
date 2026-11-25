@@ -34,7 +34,7 @@ export function PackageSummaryCard({
     { label: "Request quotes", done: quotes.length > 0, meta: quotes.length ? `${quotes.length} asked` : "" },
     { label: "Quotes in", done: received > 0 || !!po, meta: quotes.length ? `${received} of ${quotes.length}` : "" },
     { label: "PO issued", done: !!po, meta: po ? po.code : "" },
-    { label: "Paid", done: stage === "DONE", meta: "" },
+    { label: stage === "DONE" ? "Paid" : "Paying", done: stage === "DONE", meta: "" },
   ];
   const currentIndex = steps.findIndex((s) => !s.done);
   const target = po || quotes.length > 0 ? `#pkg-${bom.id}` : null;

@@ -41,7 +41,7 @@ describe("rounding", () => {
 
 describe("display", () => {
   it("formats sen as ringgit", () => {
-    expect(formatCurrency(123450)).toBe("RM 1,234.50");
+    expect(formatCurrency(123450)).toBe("RM 1,235");
     expect(formatCurrency(120000)).toBe("RM 1,200");
     expect(senToInput(123450)).toBe("1234.50");
     expect(senToInput(120000)).toBe("1200");

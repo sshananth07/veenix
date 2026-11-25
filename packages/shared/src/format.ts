@@ -1,10 +1,9 @@
 import type { Sen } from "./money";
 import { MY_TZ } from "./time";
 
-/** "RM 1,234.50", or "RM 1,200" when there are no sen. */
+/** Whole ringgit, for totals and KPIs: "RM 1,235". Breakdowns, documents and unit prices use formatMoney2. */
 export function formatCurrency(sen: Sen): string {
-  const digits = sen % 100 === 0 ? 0 : 2;
-  return "RM " + new Intl.NumberFormat("en-MY", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(sen / 100);
+  return "RM " + new Intl.NumberFormat("en-MY", { maximumFractionDigits: 0 }).format(Math.round(sen / 100) || 0);
 }
 
 /** Always two decimals: "RM 1,200.00". */

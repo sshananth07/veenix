@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRight, Check, Eye, FilePlus2, FileText, Lock, Messa
 import type { ProjectDetail } from "@/lib/projectQuery";
 import type { BomCost, Blocker } from "@veenix/shared";
 import { groupByWorkItem, quotationTotals } from "@/lib/quotation";
-import { cn, formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatDateTime, formatMoney2 } from "@/lib/utils";
 import { requireSession } from "@/lib/session";
 import { createRevision, sendQuotation, recordClientResponse } from "@/actions/quotation";
 import { ActionButton } from "@/components/ActionButton";
@@ -394,21 +394,21 @@ function SummaryCard({ totals, sstBps, validUntil }: { totals: ReturnType<typeof
       <dl className="space-y-2 text-sm">
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Work item subtotal</dt>
-          <dd className="tabular-nums">{formatCurrency(totals.subtotal)}</dd>
+          <dd className="tabular-nums">{formatMoney2(totals.subtotal)}</dd>
         </div>
         {totals.discount > 0 && (
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Discount</dt>
-            <dd className="tabular-nums">- {formatCurrency(totals.discount)}</dd>
+            <dd className="tabular-nums">- {formatMoney2(totals.discount)}</dd>
           </div>
         )}
         <div className="flex justify-between">
           <dt className="text-muted-foreground">{`SST ${sstBps / 100}%`}</dt>
-          <dd className="tabular-nums">{formatCurrency(totals.sst)}</dd>
+          <dd className="tabular-nums">{formatMoney2(totals.sst)}</dd>
         </div>
         <div className="flex justify-between border-t pt-2.5 text-base font-semibold">
           <dt>Contract sum</dt>
-          <dd className="tabular-nums">{formatCurrency(totals.total)}</dd>
+          <dd className="tabular-nums">{formatMoney2(totals.total)}</dd>
         </div>
       </dl>
       {validUntil && <p className="mt-3 text-xs text-muted-foreground">Valid until {formatDate(validUntil)}</p>}
