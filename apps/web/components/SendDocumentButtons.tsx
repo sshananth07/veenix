@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Mail, MessageCircle } from "lucide-react";
 import { emailDocument, shareDocument } from "@/actions/team";
 import { FormDialog } from "@/components/FormDialog";
+import { useCan } from "@/components/RoleGate";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ type DocType = "quotation" | "invoice" | "credit-note" | "po" | "rfq" | "vo";
 export function SendDocumentButtons({ type, id, defaultEmail, defaultPhone, small }: { type: DocType; id: string; defaultEmail?: string | null; defaultPhone?: string | null; small?: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const allowed = useCan("document:send");
 
   const whatsapp = () => {
     // Opened before the request so the browser doesn't treat it as an unprompted popup.
@@ -31,6 +33,7 @@ export function SendDocumentButtons({ type, id, defaultEmail, defaultPhone, smal
     });
   };
 
+  if (!allowed) return null;
   return (
     <>
       <FormDialog

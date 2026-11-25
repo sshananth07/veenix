@@ -58,8 +58,8 @@ export class VendorsService {
     return {
       ...plain<VendorDto>(vendor),
       purchaseOrders: pos.map((po) => {
-        const d = plain<Record<string, unknown> & { id: string; projectId: string; rfqId: string | null; milestones: object[] }>(po);
-        return { ...d, project: projectById.get(d.projectId)?.project, rfq: rfqWithBom(d.rfqId), milestones: d.milestones.map((m) => ({ ...m, poId: d.id })) };
+        const d = plain<Record<string, unknown> & { id: string; projectId: string; rfqId: string | null; milestones: { payments?: unknown[] }[] }>(po);
+        return { ...d, project: projectById.get(d.projectId)?.project, rfq: rfqWithBom(d.rfqId), milestones: d.milestones.map((m) => ({ ...m, payments: m.payments ?? [], poId: d.id })) };
       }),
       rfqQuotes: rfqs.flatMap((r) =>
         plain<{ id: string; quotes: { vendorId: string }[] }>(r).quotes

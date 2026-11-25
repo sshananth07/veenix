@@ -87,7 +87,7 @@ export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore
       rfqs: rfqDtos,
       ...splitCancelled(byProject(pos, id).map((po) => {
         const d = plain<Lean>(po);
-        return { ...d, vendor: vendorById.get(d.vendorId), rfq: d.rfqId ? rfqById.get(d.rfqId) ?? null : null, milestones: bySeq(d.milestones).map((m: Lean) => ({ ...m, poId: d.id })) };
+        return { ...d, vendor: vendorById.get(d.vendorId), rfq: d.rfqId ? rfqById.get(d.rfqId) ?? null : null, milestones: bySeq(d.milestones).map((m: Lean) => ({ ...m, payments: m.payments ?? [], poId: d.id })) }; // older paid milestones have no payments array
       })),
       quotations: byProject(quotations, id).map((q) => {
         const d = plain<Lean>(q);
