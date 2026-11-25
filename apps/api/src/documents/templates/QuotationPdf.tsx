@@ -122,8 +122,8 @@ export function QuotationPdf({ company, quotation, project, lineItems, terms, ss
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Terms</Text>
           <Text style={styles.bodyText}>
-            Prices valid for 30 days from issue. Work commences on written acceptance and a deposit per the payment
-            schedule. Any change to the scope above requires a signed Variation Order.
+            {quotation.validUntil ? `Prices valid until ${formatDate(quotation.validUntil)}.` : "Prices valid for 30 days from issue."} Work commences on written
+            acceptance and a deposit per the payment schedule. Any change to the scope above requires a signed Variation Order.
           </Text>
         </View>
 
