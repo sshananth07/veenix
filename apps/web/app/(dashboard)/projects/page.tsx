@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Ban, CalendarCheck2, CheckCircle2, FileSignature, MapPin, Search } from "lucide-react";
 import type { ProjectListItemDto } from "@veenix/shared";
-import { milestoneCollected } from "@veenix/shared";
+import { can, milestoneCollected } from "@veenix/shared";
 import { api } from "@/lib/api";
+import { requireOrg } from "@/lib/session";
+import { NewProjectDialog } from "@/components/projects/NewProjectDialog";
 import { Avatar } from "@/components/ui/avatar";
 import { cn, formatCurrency } from "@/lib/utils";
 import { PROJECT_STAGES, PROJECT_STAGE_LABEL, type ProjectStage } from "@/lib/types";
@@ -30,7 +32,7 @@ const STAGE_ACCENT: Record<ProjectStage, string> = {
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
-  const projects = await api<ProjectListItemDto[]>("/projects");
+  const [projects, { role }] = await Promise.all([api<ProjectListItemDto[]>("/projects"), requireOrg()]);
 
   const columns = PROJECT_STAGES.map((stage) => ({
     stage,
@@ -39,11 +41,14 @@ export default async function ProjectsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Projects</h1>
-        <p className="mt-1 text-muted-foreground">
-          {projects.length} total — every job, one board
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Projects</h1>
+          <p className="mt-1 text-muted-foreground">
+            {projects.length} total — every job, one board
+          </p>
+        </div>
+        {can(role, "project:write") && <NewProjectDialog />}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 @5xl:grid-cols-5">

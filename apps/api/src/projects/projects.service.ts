@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { addMonths, bankTransferLine, bomCosts, composeAddress, toDateInput, getAttention, quotationReadiness, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
+import { addMonths, bankTransferLine, bomCosts, composeAddress, toDateInput, getAttention, isProjectScoped, quotationReadiness, type NewProjectInput, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
@@ -9,6 +9,8 @@ import { claim, removeObject } from "../storage/storage";
 import { MembershipModel } from "../orgs/membership.model";
 import { ctx } from "../common/context";
 import { indexProject } from "../leads/leads.service";
+import { nextCode } from "../counters/counters";
+import { changed } from "../live/live";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
 import { ProjectModel, loadProject, type ProjectDoc } from "./project.model";
 import { UserModel } from "../users/user.model";
@@ -34,6 +36,23 @@ async function moveStage(project: ProjectDoc, stage: ProjectStage, cancelReason:
 
 @Injectable()
 export class ProjectsService {
+  /** Starts a job with no lead behind it. Staff who only see their own projects are assigned to it, so they can open it. */
+  async create(input: NewProjectInput) {
+    return tx(async () => {
+      const { projectName, clientName, clientPhone, clientEmail, projectOwner, targetStart, targetHandover, ...address } = input;
+      const { userId, role } = ctx();
+      const [project] = await ProjectModel.create([{
+        code: await nextCode("PRJ"), name: projectName, clientName, clientPhone, clientEmail, ...address, siteAddress: composeAddress(address),
+        pmName: projectOwner, stage: "SITE_VISIT", targetStart, targetHandover, leadId: null,
+        assignees: userId && role !== "system" && isProjectScoped(role) ? [{ userId, role: "project_manager" }] : [],
+      }]);
+      indexProject(project);
+      await audit("project.created", "project", project._id, { code: project.code }, project._id);
+      afterCommit(() => changed({ kind: "project", projectId: String(project._id) }));
+      return { projectId: String(project._id) };
+    });
+  }
+
   async list(): Promise<ProjectListItemDto[]> {
     const projects = await ProjectModel.find().select("-workItems -bomItems").sort({ createdAt: -1 }).lean();
     const pos = await PurchaseOrderModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: { $ne: "CANCELLED" } }).select("-milestones").lean();

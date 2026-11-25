@@ -4,6 +4,7 @@ import { QuotationModel } from "../quotations/quotation.model";
 import { OrgModel } from "../orgs/org.model";
 import { ProjectsService } from "./projects.service";
 import { ProjectModel } from "./project.model";
+import { newProjectInput } from "@veenix/shared";
 import { asOrg, newId } from "../../test/ctx";
 
 const quotations = new QuotationsService();
@@ -74,5 +75,30 @@ describe("stage moves forward on its own", () => {
     const after = (await read(p._id))!;
     expect(after).toMatchObject({ stage: "COMPLETED", handoverAt: new Date("2026-03-01"), defectsMonths: 6 });
     expect(after.milestones.map((m) => m.dueDate)).toEqual([null, new Date("2026-09-01")]);
+  });
+});
+
+describe("new project without a lead", () => {
+  const input = newProjectInput.parse({
+    projectName: "Tan Residence", clientName: "Mr Tan", clientPhone: "+60123456789",
+    addressLine1: "12 Jalan SS2/24", postcode: "47300", city: "Petaling Jaya", state: "Selangor",
+  });
+
+  it("starts at Site visit with the client and address, and no lead", async () => {
+    const { projectId } = await run(() => projects.create(input));
+    const p = (await read(projectId))!;
+    expect(p).toMatchObject({ name: "Tan Residence", clientName: "Mr Tan", stage: "SITE_VISIT", leadId: null, city: "Petaling Jaya", assignees: [] });
+    expect(p.code).toMatch(/^PRJ-\d{4}-\d{4}$/);
+    expect(p.siteAddress).toContain("47300 Petaling Jaya");
+  });
+
+  it("assigns a project manager who only sees their own projects to the one they create", async () => {
+    const userId = newId();
+    const { projectId } = await asOrg(org, () => projects.create(input), { userId, role: "project_manager" });
+    expect((await read(projectId))!.assignees).toEqual([{ userId, role: "project_manager" }]);
+  });
+
+  it("refuses a project without the site address", () => {
+    expect(newProjectInput.safeParse({ ...input, city: "" }).success).toBe(false);
   });
 });

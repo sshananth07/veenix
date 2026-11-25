@@ -1,9 +1,35 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { apiAction } from "@/lib/api";
+import { redirect } from "next/navigation";
+import { ApiError, api, apiAction } from "@/lib/api";
 import { parseAddress } from "@/lib/address";
 import { BAD_AMOUNT, date, fail, fileRef, money, optStr, str, type ActionResult } from "@/lib/actionResult";
+
+/** Starts a project without a lead, then opens it. */
+export async function createProject(formData: FormData): Promise<ActionResult> {
+  let projectId: string;
+  try {
+    ({ projectId } = await api<{ projectId: string }>("/projects", {
+      method: "POST",
+      body: {
+        projectName: str(formData, "projectName"),
+        clientName: str(formData, "clientName"),
+        clientPhone: str(formData, "clientPhone"),
+        clientEmail: optStr(formData, "clientEmail"),
+        ...parseAddress(formData, true),
+        projectOwner: optStr(formData, "projectOwner"),
+        targetStart: date(formData, "targetStart"),
+        targetHandover: date(formData, "targetHandover"),
+      },
+    }));
+  } catch (e) {
+    if (e instanceof ApiError) return fail(e.message);
+    throw e; // redirects (expired session) must reach Next
+  }
+  revalidatePath("/projects");
+  redirect(`/projects/${projectId}`);
+}
 
 export async function updateProject(projectId: string, formData: FormData): Promise<ActionResult> {
   const budgetMin = money(formData, "budgetMin");

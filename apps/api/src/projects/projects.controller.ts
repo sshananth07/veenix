@@ -1,6 +1,6 @@
 import { Controller, Get, Patch, Post, Put } from "@nestjs/common";
 import { Types } from "mongoose";
-import { assigneesInput, handoverInput, projectUpdateInput, type ProjectUpdateInput } from "@veenix/shared";
+import { assigneesInput, handoverInput, newProjectInput, projectUpdateInput, type NewProjectInput, type ProjectUpdateInput } from "@veenix/shared";
 import { Can } from "../common/decorators";
 import { OidParam } from "../common/oid";
 import { ZBody } from "../common/zod";
@@ -10,6 +10,7 @@ import { ProjectsService } from "./projects.service";
 export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
+  @Can("project:write") @Post() create(@ZBody(newProjectInput) b: NewProjectInput) { return this.projects.create(b); }
   @Can("project:read") @Get() list() { return this.projects.list(); }
   @Can("project:read") @Get(":id") detail(@OidParam("id") id: Types.ObjectId) { return this.projects.detail(id); }
   @Can("project:write") @Patch(":id") update(@OidParam("id") id: Types.ObjectId, @ZBody(projectUpdateInput) b: ProjectUpdateInput) { return this.projects.update(id, b); }
