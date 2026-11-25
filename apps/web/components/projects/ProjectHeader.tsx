@@ -140,10 +140,10 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
           <span className="min-w-0 flex-1">
             Moved to {PROJECT_STAGE_LABEL[project.stageAuto.to as Stage] ?? project.stageAuto.to}: {project.stageAuto.cause}.
           </span>
-          <ActionButton size="sm" variant="outline" action={undoStageMove.bind(null, project.id)} pendingLabel="Undoing...">
+          <ActionButton perm="project:write" size="sm" variant="outline" action={undoStageMove.bind(null, project.id)} pendingLabel="Undoing...">
             Undo
           </ActionButton>
-          <ActionButton size="icon" variant="ghost" className="h-8 w-8" action={dismissStageMove.bind(null, project.id)} aria-label="Dismiss">
+          <ActionButton perm="project:write" size="icon" variant="ghost" className="h-8 w-8" action={dismissStageMove.bind(null, project.id)} aria-label="Dismiss">
             <X className="h-4 w-4" />
           </ActionButton>
         </div>
@@ -157,7 +157,7 @@ export function ProjectHeader({ project, members }: { project: ProjectDetail; me
             {project.cancelledAt ? ` on ${formatDate(project.cancelledAt)}` : ""}
             {project.cancelReason ? `: ${project.cancelReason}` : ""}
           </span>
-          <ActionButton size="sm" variant="outline" action={reopenProject.bind(null, project.id)} pendingLabel="Reopening...">
+          <ActionButton perm="project:write" size="sm" variant="outline" action={reopenProject.bind(null, project.id)} pendingLabel="Reopening...">
             Reopen
           </ActionButton>
         </div>

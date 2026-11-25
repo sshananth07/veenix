@@ -22,6 +22,7 @@ export function MilestoneScheduleDialog({
 
   return (
     <FormDialog
+      perm="billing:write"
       trigger={<Button size="lg">Set up payment schedule</Button>}
       title="Payment schedule"
       description={`When the client pays, and what share of the ${formatCurrency(contractSum)} contract sum each payment is.`}

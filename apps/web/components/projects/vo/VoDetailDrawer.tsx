@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CalendarClock, ExternalLink, FileText, Paperclip, User, X } from "lucide-react";
 import { acceptVariationOrder, rejectVariationOrder, sendVariationOrderToClient, withdrawVariationOrder } from "@/actions/variationOrders";
 import type { ActionResult } from "@/lib/actionResult";
+import type { Permission } from "@veenix/shared";
 import { ActionButton } from "@/components/ActionButton";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 import { FormDialog } from "@/components/FormDialog";
@@ -160,13 +161,14 @@ export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFo
               label="Why (optional)"
               submitLabel="Withdraw"
               trigger={<Button variant="outline">Withdraw</Button>}
+              perm="vo:write"
               action={(fd) => withdrawVariationOrder(vo.id, fd)}
             />
           )}
           {vo.status === "DRAFT" && (
             <>
               <NewVoDialog {...form} vo={vo} trigger={<Button variant="outline">Edit</Button>} />
-              <ActionButton action={sendVariationOrderToClient.bind(null, vo.id)} pendingLabel="Sending...">
+              <ActionButton perm="vo:record" action={sendVariationOrderToClient.bind(null, vo.id)} pendingLabel="Sending...">
                 Send to client
               </ActionButton>
             </>
@@ -179,9 +181,11 @@ export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFo
                 label="Their reason (optional)"
                 submitLabel="Record rejection"
                 trigger={<Button variant="outline">Client rejected</Button>}
+                perm="vo:record"
                 action={(fd) => rejectVariationOrder(vo.id, fd)}
               />
               <FormDialog
+                perm="vo:record"
                 trigger={<Button>Client signed</Button>}
                 title={`Client signed ${vo.code}`}
                 description={`Adds ${formatCurrency(vo.amount)} to the contract and a payment milestone for it.`}
@@ -206,6 +210,7 @@ function ReasonDialog({
   label,
   submitLabel,
   trigger,
+  perm,
   action,
 }: {
   title: string;
@@ -213,10 +218,11 @@ function ReasonDialog({
   label: string;
   submitLabel: string;
   trigger: React.ReactNode;
+  perm: Permission;
   action: (fd: FormData) => Promise<ActionResult>;
 }) {
   return (
-    <FormDialog trigger={trigger} title={title} description={description} submitLabel={submitLabel} destructive action={action}>
+    <FormDialog trigger={trigger} title={title} description={description} submitLabel={submitLabel} destructive perm={perm} action={action}>
       <Field label={label} htmlFor="reason">
         <Input id="reason" name="reason" maxLength={500} />
       </Field>

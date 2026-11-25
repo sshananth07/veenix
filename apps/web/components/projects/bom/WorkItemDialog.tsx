@@ -16,6 +16,7 @@ export function WorkItemDialog({
 }) {
   return (
     <FormDialog
+      perm="bom:write"
       trigger={trigger}
       title={workItem ? "Edit work item" : "New work item"}
       description={

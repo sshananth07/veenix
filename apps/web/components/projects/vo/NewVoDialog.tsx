@@ -50,6 +50,7 @@ export function NewVoDialog({
 
   return (
     <FormDialog
+      perm="vo:write"
       trigger={
         trigger ?? (
           <Button>

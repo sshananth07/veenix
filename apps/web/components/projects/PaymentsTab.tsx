@@ -132,7 +132,7 @@ function MilestoneRow({ m, projectId, active, einvoice }: { m: Milestone; projec
           </div>
         )}
         {!m.invoice && (
-          <ActionButton variant="link" size="sm" className="h-auto px-0 text-xs" action={setMilestoneRetention.bind(null, m.id, !m.retention)} pendingLabel="Saving...">
+          <ActionButton perm="billing:write" variant="link" size="sm" className="h-auto px-0 text-xs" action={setMilestoneRetention.bind(null, m.id, !m.retention)} pendingLabel="Saving...">
             {m.retention ? "Not retention" : "Mark as retention"}
           </ActionButton>
         )}
@@ -262,7 +262,7 @@ function VoidedInvoice({ invoice }: { invoice: NonNullable<Milestone["invoice"]>
             {cn.code}
           </a>
           {cn.eInvoiceStatus === "INVALID" && (
-            <ActionButton variant="link" size="sm" className="h-auto px-1 text-xs text-red-700" action={submitCreditNoteEinvoice.bind(null, cn.id)} pendingLabel="Submitting..." title={cn.eInvoiceErrors?.join(" · ")}>
+            <ActionButton perm="einvoice:submit" variant="link" size="sm" className="h-auto px-1 text-xs text-red-700" action={submitCreditNoteEinvoice.bind(null, cn.id)} pendingLabel="Submitting..." title={cn.eInvoiceErrors?.join(" · ")}>
               LHDN rejected it, resubmit
             </ActionButton>
           )}
@@ -310,7 +310,7 @@ function PaymentHistory({ invoice, balance }: { invoice: NonNullable<Milestone["
 
 function EinvoiceStatus({ invoice, enabled }: { invoice: NonNullable<Milestone["invoice"]>; enabled: boolean }) {
   const submit = (label: string) => (
-    <ActionButton size="sm" variant="outline" className="mt-2" action={submitEinvoice.bind(null, invoice.id)} pendingLabel="Submitting...">
+    <ActionButton perm="einvoice:submit" size="sm" variant="outline" className="mt-2" action={submitEinvoice.bind(null, invoice.id)} pendingLabel="Submitting...">
       {label}
     </ActionButton>
   );

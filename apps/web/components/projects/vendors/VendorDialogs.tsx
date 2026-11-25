@@ -29,6 +29,7 @@ export function RequestQuotesDialog({
 
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={firstRequest ? `Request quotes: ${workPackage}` : `Invite more vendors: ${workPackage}`}
       description="Ask as many vendors as you like. Their quotes land side by side so you can compare price, lead time and warranty."
@@ -85,6 +86,7 @@ export function QuoteReceivedDialog({
   const editing = quote.quotedPrice > 0;
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Quote received: ${vendorName}`}
       description="Enter what the vendor quoted and attach their document as proof."
@@ -134,6 +136,7 @@ export function RevisedQuoteDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Revised quote: ${vendorName}`}
       description={`Round ${round}. Their earlier quote of ${formatCurrency(previous.quotedPrice)} stays in the history; this one replaces it as the current offer.`}
@@ -179,6 +182,7 @@ export function AcceptQuoteDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       presentation="drawer"
       title="Accept quote"
@@ -220,6 +224,7 @@ export function AcceptQuoteDialog({
 export function CancelAwardDialog({ po, vendorName, trigger }: { po: { id: string; code: string; amount: number }; vendorName: string; trigger: React.ReactNode }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Cancel the award to ${vendorName}?`}
       description={`${po.code} for ${formatCurrency(po.amount)} is marked cancelled and kept on record. The package goes back to its quotes, so you can accept another vendor's. Tell ${vendorName} the PO is withdrawn.`}
@@ -250,6 +255,7 @@ export function EditTermsDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Payment terms: ${poCode}`}
       description="Each term becomes a payment milestone that needs the vendor's invoice before you pay."
@@ -273,6 +279,7 @@ export function AttachInvoiceDialog({
 }) {
   return (
     <FormDialog
+      perm="vendor_payment:write"
       trigger={trigger}
       title={`Vendor invoice: ${milestone.label}`}
       description={`${vendorName} bills ${formatCurrency(milestone.amount)} for this milestone. Attach the invoice you received.`}
@@ -313,6 +320,7 @@ export function RecordPaymentDialog({
   const owed = milestone.amount - (milestone.paidAmount ?? 0);
   return (
     <FormDialog
+      perm="vendor_payment:write"
       trigger={trigger}
       title={`Record payment: ${milestone.label}`}
       description={`Paying ${payee} against invoice ${milestone.invoiceNo ?? ""}. ${formatCurrency(owed)} is still owed; pay all of it or part.`}

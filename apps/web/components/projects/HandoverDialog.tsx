@@ -13,6 +13,7 @@ export function HandoverDialog({ projectId, defectsMonths, checklist }: { projec
   const today = toDateInput(new Date());
   return (
     <FormDialog
+      perm="project:write"
       trigger={
         <Button size="sm" className="mt-2">
           Mark handed over

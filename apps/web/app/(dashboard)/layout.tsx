@@ -1,11 +1,13 @@
 import { NavBar } from "@/components/NavBar";
 import { AssistantPanel, AssistantProvider } from "@/components/assistant/AssistantPanel";
 import { requireOrg, requireSession } from "@/lib/session";
+import { RoleProvider } from "@/components/RoleGate";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user } = await requireSession();
   const { me, orgId, role } = await requireOrg();
   return (
+    <RoleProvider role={role}>
     <AssistantProvider>
       <div className="flex min-h-screen bg-background">
         {/* A size container: page layouts follow the space left beside the assistant, not the window. */}
@@ -16,5 +18,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <AssistantPanel />
       </div>
     </AssistantProvider>
+    </RoleProvider>
   );
 }

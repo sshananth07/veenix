@@ -69,6 +69,7 @@ export function EditProjectDialog({ project, checklists }: { project: ProjectFor
 
   return (
     <FormDialog
+      perm="project:write"
       trigger={
         <Button>
           <Pencil className="h-4 w-4" />

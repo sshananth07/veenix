@@ -16,6 +16,7 @@ import { senToInput, toDateInput } from "@veenix/shared";
 export function BuildQuotationDialog({ projectId, defaultMarkupPct, lines }: { projectId: string; defaultMarkupPct: number; lines: number }) {
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={<Button size="lg">Create quotation</Button>}
       title="Create quotation"
       description={`All ${lines} priced lines become quotation lines, grouped under their work items. Cost stays locked to the BOM.`}
@@ -33,6 +34,7 @@ export function BuildQuotationDialog({ projectId, defaultMarkupPct, lines }: { p
 export function BulkMarkupDialog({ quotationId, current }: { quotationId: string; current: number }) {
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={
         <Button variant="outline" size="sm">
           Set markup for all
@@ -53,6 +55,7 @@ export function BulkMarkupDialog({ quotationId, current }: { quotationId: string
 export function QuotationOfferDialog({ quotationId, discount, validUntil }: { quotationId: string; discount: number; validUntil: string | Date | null }) {
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={
         <Button variant="outline" size="sm">
           Discount and validity
@@ -78,6 +81,7 @@ export function ProjectTaxDialog({ projectId, jobBps, firmBps, sent }: { project
   const [mode, setMode] = useState(jobBps == null ? "firm" : "job");
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={
         <Button variant="link" size="sm" className="h-auto px-0">
           Change
@@ -124,6 +128,7 @@ export function LineMarkupDialog({
   const price = Math.round(cost * (1 + pct / 100));
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={trigger}
       title={workPackage}
       description="Markup is what you add on top of your cost."
@@ -168,6 +173,7 @@ export function QuotationTermsDialog({
   const [rows, setRows] = useState<TermFormRow[]>(initial.length > 0 ? toFormRows(initial) : [emptyTerm()]);
   return (
     <FormDialog
+      perm="quotation:write"
       trigger={trigger}
       title="Payment terms"
       description={`When the client pays, and what share of the ${formatCurrency(total)} contract sum (including SST) each payment is. Once the client signs, these become the project's payment schedule.`}
@@ -184,6 +190,7 @@ export function QuotationTermsDialog({
 export function DiscardDraftMenuItem({ quotationId, revision }: { quotationId: string; revision: number }) {
   return (
     <FormDialog
+      perm="quotation:write"
       destructive
       title={`Discard Rev ${revision}?`}
       description="This draft is deleted. Earlier versions are not affected."
@@ -202,6 +209,7 @@ export function DiscardDraftMenuItem({ quotationId, revision }: { quotationId: s
 export function ClientQuestionDialog({ quotationId, revision, clientName, another }: { quotationId: string; revision: number; clientName: string; another: boolean }) {
   return (
     <FormDialog
+      perm="quotation:record"
       trigger={
         <Button variant="outline" size="sm">
           <MessageCircleQuestion className="h-3.5 w-3.5" />
@@ -223,6 +231,7 @@ export function ClientQuestionDialog({ quotationId, revision, clientName, anothe
 export function ReplyDialog({ quotationId, revision, question }: { quotationId: string; revision: number; question: string | null }) {
   return (
     <FormDialog
+      perm="quotation:record"
       trigger={
         <Button size="sm">
           <Reply className="h-3.5 w-3.5" />

@@ -14,7 +14,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import type { UploadPurpose } from "@veenix/shared";
+import type { Permission, UploadPurpose } from "@veenix/shared";
+import { useCan } from "@/components/RoleGate";
 import type { ActionResult } from "@/lib/actionResult";
 import { uploadFormFiles } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,7 @@ export function FormDialog({
   presentation = "dialog",
   defaultOpen = false,
   uploadPurpose,
+  perm,
 }: {
   trigger: React.ReactNode;
   title: string;
@@ -48,10 +50,13 @@ export function FormDialog({
   defaultOpen?: boolean;
   /** Uploads the form's files to storage first and sends their keys instead (Task 8.4). */
   uploadPurpose?: UploadPurpose;
+  /** The permission the action needs: the whole dialog, trigger included, is hidden from roles without it. */
+  perm?: Permission;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const allowed = useCan(perm);
 
   const run = (formData: FormData) =>
     startTransition(async () => {
@@ -65,6 +70,8 @@ export function FormDialog({
         setError(e instanceof Error ? e.message : "Could not upload the file");
       }
     });
+
+  if (!allowed) return null;
 
   const errorBox = error && (
     <p role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">

@@ -112,6 +112,7 @@ export function BomRow({
             }
           />
           <FormDialog
+            perm="bom:write"
             destructive
             title={`Delete "${bom.workPackage}"?`}
             description="It is removed from the BOM and from the draft quotation."

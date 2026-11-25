@@ -195,14 +195,14 @@ function ConversationSection({ quotation, clientName, open }: { quotation: Quota
         {open && (
           <div className="flex flex-wrap gap-2">
             {quotation.status === "SENT" && (
-              <ActionButton variant="outline" size="sm" action={recordClientResponse.bind(null, quotation.id, "VIEWED")}>
+              <ActionButton perm="quotation:record" variant="outline" size="sm" action={recordClientResponse.bind(null, quotation.id, "VIEWED")}>
                 <Eye className="h-3.5 w-3.5" />
                 Client viewed it
               </ActionButton>
             )}
             {quotation.status === "QUESTIONED" && <ReplyDialog quotationId={quotation.id} revision={quotation.revision} question={lastQuestion} />}
             <ClientQuestionDialog quotationId={quotation.id} revision={quotation.revision} clientName={clientName} another={asked > 0} />
-            <ActionButton size="sm" action={recordClientResponse.bind(null, quotation.id, "ACCEPTED", clientName)}>
+            <ActionButton perm="quotation:record" size="sm" action={recordClientResponse.bind(null, quotation.id, "ACCEPTED", clientName)}>
               <Check className="h-3.5 w-3.5" />
               Client signed
             </ActionButton>
@@ -318,7 +318,7 @@ function TopBanner({
       );
     }
     return (
-      <Notice tone="warn" icon={AlertTriangle} aside={<ActionButton size="sm" action={sendQuotation.bind(null, current.id)} pendingLabel="Sending..."><Send className="h-3.5 w-3.5" />Send to client</ActionButton>}>
+      <Notice tone="warn" icon={AlertTriangle} aside={<ActionButton perm="quotation:send" size="sm" action={sendQuotation.bind(null, current.id)} pendingLabel="Sending..."><Send className="h-3.5 w-3.5" />Send to client</ActionButton>}>
         This quotation is in Draft status. Please review and send it to client when ready.
       </Notice>
     );
@@ -336,7 +336,7 @@ function TopBanner({
 
 function NewVersionAction({ quotationId, nextRevision }: { quotationId: string; nextRevision: number }) {
   return (
-    <ActionButton variant="ghost" className="w-full justify-start px-2 py-1.5 text-sm font-normal" action={createRevision.bind(null, quotationId)} pendingLabel="Creating...">
+    <ActionButton perm="quotation:write" variant="ghost" className="w-full justify-start px-2 py-1.5 text-sm font-normal" action={createRevision.bind(null, quotationId)} pendingLabel="Creating...">
       <FilePlus2 className="h-4 w-4" />
       Create Rev {nextRevision}
     </ActionButton>

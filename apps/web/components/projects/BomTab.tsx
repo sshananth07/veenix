@@ -144,6 +144,7 @@ export function BomTab({ project, costs }: { project: ProjectDetail; costs: Reco
                   }
                 />
                 <FormDialog
+                  perm="bom:write"
                   destructive
                   title={`Delete "${w.name}"?`}
                   description={

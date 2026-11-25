@@ -5,6 +5,7 @@ import { formatFileSize } from "@/lib/files";
 import { formatDate } from "@/lib/utils";
 import { FormDialog } from "@/components/FormDialog";
 import { FileUploadDropzone } from "@/components/projects/FileUploadDropzone";
+import { Can } from "@/components/RoleGate";
 
 const ICONS: Record<string, { icon: typeof File; tint: string }> = {
   "application/pdf": { icon: FileText, tint: "bg-red-100 text-red-700" },
@@ -25,7 +26,9 @@ export function FilesTab({ project }: { project: ProjectDetail }) {
         <h3 className="mt-3 text-lg font-semibold">No files uploaded yet</h3>
         <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Keep your project documents, drawings, photos and other files in one place.</p>
         <div className="mx-auto mt-6 max-w-md">
-          <FileUploadDropzone projectId={project.id} />
+          <Can perm="file:write">
+            <FileUploadDropzone projectId={project.id} />
+          </Can>
         </div>
       </div>
     );
@@ -41,7 +44,9 @@ export function FilesTab({ project }: { project: ProjectDetail }) {
           </p>
         </div>
         <div className="w-full max-w-sm">
-          <FileUploadDropzone projectId={project.id} compact />
+          <Can perm="file:write">
+            <FileUploadDropzone projectId={project.id} compact />
+          </Can>
         </div>
       </div>
 
@@ -60,6 +65,7 @@ export function FilesTab({ project }: { project: ProjectDetail }) {
                 </div>
               </a>
               <FormDialog
+                perm="file:write"
                 destructive
                 title={`Delete "${f.name}"?`}
                 description="This cannot be undone."

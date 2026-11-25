@@ -98,6 +98,7 @@ export function BomFormDialog({
 
   return (
     <FormDialog
+      perm="bom:write"
       trigger={trigger}
       presentation="drawer"
       title={item ? "Edit BOM line" : "Add BOM line"}

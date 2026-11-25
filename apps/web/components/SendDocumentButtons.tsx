@@ -34,6 +34,7 @@ export function SendDocumentButtons({ type, id, defaultEmail, defaultPhone, smal
   return (
     <>
       <FormDialog
+        perm="document:send"
         trigger={
           <Button variant="outline" size="icon" className={small ? "size-8" : undefined} aria-label="Email PDF" title="Email PDF">
             <Mail className="h-4 w-4" />

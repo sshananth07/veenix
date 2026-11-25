@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 export function NewProjectDialog() {
   return (
     <FormDialog
+      perm="project:write"
       trigger={
         <Button>
           <Plus className="h-4 w-4" />

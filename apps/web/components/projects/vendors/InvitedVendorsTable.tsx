@@ -173,6 +173,7 @@ export function InvitedVendorsTable({ items, vendors }: { items: { bom: Bom; rfq
                         <>
                           <QuoteReceivedDialog quote={q} vendorName={q.vendor.name} trigger={<Button size="sm" variant="outline">Quote received</Button>} />
                           <FormDialog
+                            perm="procurement:write"
                             destructive
                             title={`Remove ${q.vendor.name}?`}
                             description="They will no longer be asked to quote on this package."

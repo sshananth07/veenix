@@ -16,6 +16,7 @@ const METHOD_ICON = { "Bank transfer": Building2, "DuitNow QR": QrCode, FPX: Sma
 export function RaiseInvoiceDialog({ milestone, einvoice, primary }: { milestone: { id: string; name: string; amount: number }; einvoice: boolean; primary: boolean }) {
   return (
     <FormDialog
+      perm="billing:write"
       trigger={
         <Button size="sm" variant={primary ? "default" : "outline"}>
           Raise invoice
@@ -53,6 +54,7 @@ function RecordPaymentForm({ invoice, milestoneName, trigger, balance }: { invoi
 
   return (
     <FormDialog
+      perm="billing:mark_paid"
       trigger={trigger}
       title={`Record payment · ${invoice.code}`}
       description={`${milestoneName}${invoice.dueDate ? `, due ${formatDate(invoice.dueDate)}` : ""}. ${formatMoney2(balance)} ${partPaid ? "still owed after earlier payments" : "owed"}.`}
@@ -123,6 +125,7 @@ function RecordPaymentForm({ invoice, milestoneName, trigger, balance }: { invoi
 export function ReversePaymentDialog({ invoiceId, payment }: { invoiceId: string; payment: ClientPaymentDto }) {
   return (
     <FormDialog
+      perm="billing:mark_paid"
       trigger={
         <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" aria-label="Reverse this payment" title="Reverse this payment">
           <Undo2 className="h-3.5 w-3.5" />
@@ -157,6 +160,7 @@ export function VoidInvoiceDialog({ invoice }: { invoice: InvoiceDto }) {
   const validating = invoice.eInvoiceStatus === "SUBMITTED";
   return (
     <FormDialog
+      perm="billing:write"
       trigger={
         <Button variant="outline" size="sm" className="w-full">
           Void invoice
