@@ -40,7 +40,10 @@ export function NewProjectDialog() {
           <Input id="clientEmail" name="clientEmail" type="email" />
         </Field>
       </div>
-      <AddressFields required />
+      {/* The boxed address spans two columns of a parent grid; a plain wrapper keeps the form one column. */}
+      <div>
+        <AddressFields required />
+      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Project owner" htmlFor="projectOwner">
           <Input id="projectOwner" name="projectOwner" />

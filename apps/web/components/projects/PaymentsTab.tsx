@@ -132,9 +132,11 @@ function MilestoneRow({ m, projectId, active, einvoice }: { m: Milestone; projec
           </div>
         )}
         {!m.invoice && (
-          <ActionButton perm="billing:write" variant="link" size="sm" className="h-auto px-0 text-xs" action={setMilestoneRetention.bind(null, m.id, !m.retention)} pendingLabel="Saving...">
-            {m.retention ? "Not retention" : "Mark as retention"}
-          </ActionButton>
+          <div>
+            <ActionButton perm="billing:write" variant="link" size="sm" className="h-auto px-0 text-xs" action={setMilestoneRetention.bind(null, m.id, !m.retention)} pendingLabel="Saving...">
+              {m.retention ? "Not retention" : "Mark as retention"}
+            </ActionButton>
+          </div>
         )}
       </td>
       <td className="px-2 py-3 text-right tabular-nums">{m.pct != null ? `${m.pct}%` : "-"}</td>

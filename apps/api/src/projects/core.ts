@@ -70,6 +70,7 @@ export async function buildCores(projects: Lean[]): Promise<{ cores: ProjectCore
 
   const cores = projects.map((p): ProjectCore => {
     const base = plain<Lean>(p);
+    base.defectsMonths ??= 6; // projects from before the defects period existed (lean reads skip schema defaults)
     const id = base.id as string;
     for (const k of ["workItems", "bomItems", "milestones"]) if (base[k]) base[k] = bySeq(base[k]);
     const bomById = new Map((base.bomItems as Lean[]).map((b) => [b.id, b]));
