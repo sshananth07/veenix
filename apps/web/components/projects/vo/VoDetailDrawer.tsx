@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, ExternalLink, FileText, Paperclip, User, X } from "lucide-react";
-import { acceptVariationOrder, rejectVariationOrder, sendVariationOrderToClient, withdrawVariationOrder } from "@/actions/variationOrders";
+import { CalendarClock, ExternalLink, FileText, Paperclip, Trash2, User, X } from "lucide-react";
+import { acceptVariationOrder, deleteVariationOrder, rejectVariationOrder, sendVariationOrderToClient, withdrawVariationOrder } from "@/actions/variationOrders";
 import type { ActionResult } from "@/lib/actionResult";
 import type { Permission } from "@veenix/shared";
 import { ActionButton } from "@/components/ActionButton";
@@ -154,10 +154,27 @@ export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFo
         </div>
 
         <div className="flex flex-wrap justify-end gap-3 border-t bg-background px-6 py-4">
+          {vo.status === "WITHDRAWN" && (
+            <FormDialog
+              perm="vo:write"
+              trigger={
+                <Button variant="outline" className="text-red-700 hover:bg-red-50 hover:text-red-800">
+                  <Trash2 className="h-4 w-4" />
+                  Delete
+                </Button>
+              }
+              title={`Delete ${vo.code}?`}
+              description={`It comes off the Variation Orders list for good. It was withdrawn, so the contract and invoices don't change. The audit log keeps a note that it existed.`}
+              submitLabel="Delete"
+              pendingLabel="Deleting..."
+              destructive
+              action={() => deleteVariationOrder(vo.id)}
+            />
+          )}
           {(vo.status === "DRAFT" || vo.status === "CLIENT_REVIEW") && (
             <ReasonDialog
               title={`Withdraw ${vo.code}`}
-              description="It stays on record as withdrawn and adds nothing to the contract."
+              description="It's marked withdrawn and adds nothing to the contract. You can delete it afterwards."
               label="Why (optional)"
               submitLabel="Withdraw"
               trigger={<Button variant="outline">Withdraw</Button>}

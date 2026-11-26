@@ -53,6 +53,10 @@ export async function rejectVariationOrder(voId: string, formData: FormData): Pr
   return refresh(await apiAction(`/variation-orders/${voId}/reject`, { method: "POST", body: { reason: optStr(formData, "reason") } }));
 }
 
+export async function deleteVariationOrder(voId: string): Promise<ActionResult> {
+  return refresh(await apiAction(`/variation-orders/${voId}`, { method: "DELETE" }));
+}
+
 export async function withdrawVariationOrder(voId: string, formData: FormData): Promise<ActionResult> {
   return refresh(await apiAction(`/variation-orders/${voId}/withdraw`, { method: "POST", body: { reason: optStr(formData, "reason") } }));
 }

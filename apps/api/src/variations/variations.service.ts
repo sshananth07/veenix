@@ -3,11 +3,11 @@ import { Types } from "mongoose";
 import { voAmount, type VoInput, type VoStatus } from "@veenix/shared";
 import { findSub } from "../common/fields";
 import { notFound, rule } from "../common/errors";
-import { tx } from "../common/tx";
+import { afterCommit, tx } from "../common/tx";
 import { audit } from "../audit/audit";
 import { nextCode } from "../counters/counters";
 import { changed } from "../live/live";
-import { claim } from "../storage/storage";
+import { claim, removeObject } from "../storage/storage";
 import { contractSstBps } from "../billing/billing.service";
 import { loadProject } from "../projects/project.model";
 import { QuotationModel } from "../quotations/quotation.model";
@@ -92,6 +92,19 @@ export class VariationsService {
   /** We took it back, before or after sending. */
   withdraw(id: Id, input: { reason: string | null }) {
     return this.close(id, "WITHDRAWN", input.reason, ["DRAFT", "CLIENT_REVIEW"], "A signed or closed variation order can't be withdrawn");
+  }
+
+  /** A withdrawn VO never touched the contract, so it can go. The audit log keeps that it existed. */
+  async remove(id: Id) {
+    await tx(async () => {
+      const vo = await loadVo(id);
+      if (vo.status !== "WITHDRAWN") throw rule("Only a withdrawn variation order can be deleted. Withdraw it first.");
+      await VariationOrderModel.deleteOne({ _id: vo._id });
+      await audit("vo.deleted", "variation_order", vo._id, { code: vo.code, title: vo.title, amount: vo.amount, reason: vo.closedReason ?? null }, vo.projectId);
+      const file = vo.attachmentPath;
+      if (file) afterCommit(() => removeObject(file));
+      touched(vo.projectId);
+    });
   }
 
   private async close(id: Id, status: VoStatus, reason: string | null, from: VoStatus[], refusal: string) {

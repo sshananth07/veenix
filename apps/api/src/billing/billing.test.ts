@@ -144,6 +144,12 @@ describe("billing and variation orders", () => {
     await expect(r(() => vos.withdraw(b, { reason: null }))).rejects.toThrow("can't be withdrawn");
     const after = (await r(() => ProjectModel.findById(p._id).lean()))!;
     expect([after.contractValue, after.milestones.length]).toEqual([100_000, 0]);
+
+    // Only a withdrawn VO can be deleted; the audit log keeps it.
+    await expect(r(() => vos.remove(a))).rejects.toThrow("Only a withdrawn variation order");
+    await r(() => vos.remove(b));
+    expect(await read(b)).toBeNull();
+    expect(await r(() => AuditModel.exists({ action: "vo.deleted", entityId: b }))).toBeTruthy();
     expect((await read(await r(async () => new Types.ObjectId((await vos.create(p._id, { ...vo, cost: 0, price: 50_000 })).id))))!.cost).toBe(0); // no cost, on purpose
   });
 
