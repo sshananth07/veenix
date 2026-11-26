@@ -13,6 +13,7 @@ import { QuotationsService } from "../quotations/quotations.service";
 import { DashboardService } from "../dashboard/dashboard.service";
 import { buildCores } from "../projects/core";
 import { asOrg, newId } from "../../test/ctx";
+import { setUser } from "../common/context";
 
 const billing = new BillingService();
 const vos = new VariationsService();
@@ -95,6 +96,18 @@ describe("billing and variation orders", () => {
     const { cores: [core] } = await r(() => buildCores([project]));
     expect(core.quotations[0]).toMatchObject({ sstBps: 800, totals: { total: 108_000 } });
     expect((await r(() => new DashboardService().reports())).margins[0]).toMatchObject({ contract: 108_000, profit: 30_000 });
+  });
+
+  it("keeps a completed job's retention on Home, but out of the active KPIs", async () => {
+    const o = newId();
+    const r = <T>(fn: () => Promise<T>) => asOrg(o, async () => (setUser({ id: newId(), email: "o@t.my", name: "O", platformRole: null }), fn()));
+    await OrgModel.create([{ _id: o, companyName: "T", createdBy: newId() }]);
+    await r(() => ProjectModel.create([{ code: "PRJ-2026-0005", name: "Done", clientName: "E", siteAddress: "v", stage: "COMPLETED", contractValue: 100_000, milestones: [
+      { seq: 1, name: "Retention", amount: 5_000, status: "NOT_YET_DUE", retention: true, dueDate: new Date(Date.now() - 86_400_000) },
+    ] }]));
+    const home = await r(() => new DashboardService().dashboard());
+    expect(home.rows.map((x) => x.title)).toContain("Retention due");
+    expect([home.kpis.activeProjects, home.kpis.contractValue, home.kpis.completedProjects]).toEqual([0, 0, 1]);
   });
 
   it("splits a milestone at the firm rate when no quotation is signed", async () => {

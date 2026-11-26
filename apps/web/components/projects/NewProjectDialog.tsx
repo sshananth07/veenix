@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/components/ui/AddressFields";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PROPERTY_TYPES } from "@/lib/types";
 
 /** For a job that never came in as a lead: a referral, a repeat client, a walk-in. */
 export function NewProjectDialog() {
@@ -44,10 +46,26 @@ export function NewProjectDialog() {
       <div>
         <AddressFields required />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Property type" htmlFor="propertyType">
+          <Select name="propertyType">
+            <SelectTrigger id="propertyType">
+              <SelectValue placeholder="Select property type" />
+            </SelectTrigger>
+            <SelectContent>
+              {PROPERTY_TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <Field label="Project owner" htmlFor="projectOwner">
           <Input id="projectOwner" name="projectOwner" />
         </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Target start" htmlFor="targetStart">
           <Input id="targetStart" name="targetStart" type="date" />
         </Field>

@@ -41,10 +41,12 @@ export async function sendQuotation(quotationId: string): Promise<ActionResult> 
 }
 
 // Stand-in for the client-facing link until a portal exists: records what the client did.
-export async function recordClientResponse(quotationId: string, response: "VIEWED" | "ACCEPTED", note?: string): Promise<ActionResult> {
-  return response === "ACCEPTED"
-    ? post(`/quotations/${quotationId}/accept`, { signedBy: note || null })
-    : post(`/quotations/${quotationId}/viewed`);
+export async function recordClientViewed(quotationId: string): Promise<ActionResult> {
+  return post(`/quotations/${quotationId}/viewed`);
+}
+
+export async function recordClientSignature(quotationId: string, formData: FormData): Promise<ActionResult> {
+  return post(`/quotations/${quotationId}/accept`, { signedBy: str(formData, "signedBy") });
 }
 
 // The client asked something (call, WhatsApp, site visit). The version waits for our reply.

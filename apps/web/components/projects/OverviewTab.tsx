@@ -207,7 +207,7 @@ export function OverviewTab({
             <Meter
               icon={Hourglass}
               tone="warn"
-              label="Client outstanding"
+              label="Still to collect"
               detail={project.contractValue > 0 ? `${formatCurrency(outstanding)} / ${formatCurrency(project.contractValue)}` : "Set once signed"}
               pct={project.contractValue > 0 ? 100 - collectedPct : 0}
               showPct={project.contractValue > 0}

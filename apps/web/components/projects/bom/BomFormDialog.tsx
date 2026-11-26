@@ -31,15 +31,7 @@ type MaterialRow = { name: string; qty: string; unit: string; cost: string };
 
 const unitHint = (unit: string) => WORK_UNIT_GROUPS.flatMap((g) => g.units).find((u) => u.value === unit)?.hint;
 
-export function BomFormDialog({
-  projectId,
-  workItems,
-  item,
-  defaultWorkItemId,
-  hasDraftQuotation,
-  inSignedQuotation,
-  trigger,
-}: {
+type BomFormProps = {
   projectId: string;
   workItems: { id: string; name: string }[];
   item?: BomFormItem;
@@ -47,7 +39,24 @@ export function BomFormDialog({
   hasDraftQuotation?: boolean;
   inSignedQuotation?: boolean;
   trigger: React.ReactNode;
-}) {
+};
+
+/** A fresh form after every save, so the next "Add BOM line" doesn't open with the last line's figures. */
+export function BomFormDialog(props: BomFormProps) {
+  const [saves, setSaves] = useState(0);
+  return <BomForm key={saves} {...props} onSaved={() => setSaves((n) => n + 1)} />;
+}
+
+function BomForm({
+  projectId,
+  workItems,
+  item,
+  defaultWorkItemId,
+  hasDraftQuotation,
+  inSignedQuotation,
+  trigger,
+  onSaved,
+}: BomFormProps & { onSaved: () => void }) {
   const [workItemId, setWorkItemId] = useState(item?.workItemId ?? defaultWorkItemId ?? "");
   const [performedBy, setPerformedBy] = useState<"OUTSOURCED" | "SELF">(item?.performedBy === "SELF" ? "SELF" : "OUTSOURCED");
   const [unit, setUnit] = useState(item?.unit ?? "sq ft");
@@ -111,6 +120,7 @@ export function BomFormDialog({
       }
       submitLabel={item ? "Save changes" : "Save BOM line"}
       action={(fd) => saveBomItem(projectId, item?.id ?? null, fd)}
+      onSuccess={onSaved}
       disabled={!canSave}
     >
       <div className="grid gap-4 sm:grid-cols-2">

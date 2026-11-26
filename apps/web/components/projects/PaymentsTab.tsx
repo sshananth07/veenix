@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertCircle, Building2, CheckCircle2, CircleDollarSign, Download, ExternalLink, Hourglass, QrCode } from "lucide-react";
 import type { ProjectDetail } from "@/lib/projectQuery";
-import { milestoneCollected, mytStartOfDay } from "@veenix/shared";
+import { milestoneCollected, mytStartOfDay, toDateInput } from "@veenix/shared";
 import { cn, formatCurrency, formatDate, formatMoney2 } from "@/lib/utils";
 import { ActionButton } from "@/components/ActionButton";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,9 @@ const PILL = {
 /** The row's status, read from the invoice once there is one. */
 function rowStatus(m: Milestone) {
   const inv = m.invoice;
-  if (!inv) return m.status === "AWAITING_PAYMENT" ? PILL.AWAITING_INVOICE : (PILL[m.status as keyof typeof PILL] ?? PILL.NOT_YET_DUE);
+  // A retention past the end of its defects period is due, as Home says.
+  const retentionDue = m.retention && m.dueDate && toDateInput(m.dueDate) <= toDateInput(new Date());
+  if (!inv) return m.status === "AWAITING_PAYMENT" || retentionDue ? PILL.AWAITING_INVOICE : (PILL[m.status as keyof typeof PILL] ?? PILL.NOT_YET_DUE);
   if (inv.status === "PAID") return PILL.PAID;
   if (inv.dueDate && new Date(inv.dueDate) < mytStartOfDay()) return PILL.OVERDUE;
   return inv.paidAmount > 0 ? PILL.PART_PAID : PILL.AWAITING_PAYMENT;

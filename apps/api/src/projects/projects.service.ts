@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import { addMonths, bankTransferLine, bomCosts, composeAddress, toDateInput, getAttention, isProjectScoped, quotationReadiness, type NewProjectInput, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
+import { addMonths, bankTransferLine, bomCosts, composeAddress, formatDate, toDateInput, getAttention, isProjectScoped, quotationReadiness, type NewProjectInput, type ProjectDetailDto, type ProjectListItemDto, type ProjectStage, type ProjectUpdateInput } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
@@ -12,6 +12,7 @@ import { indexProject } from "../leads/leads.service";
 import { nextCode } from "../counters/counters";
 import { changed } from "../live/live";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
+import { QuotationModel } from "../quotations/quotation.model";
 import { ProjectModel, loadProject, type ProjectDoc } from "./project.model";
 import { UserModel } from "../users/user.model";
 import { buildCores } from "./core";
@@ -39,10 +40,10 @@ export class ProjectsService {
   /** Starts a job with no lead behind it. Staff who only see their own projects are assigned to it, so they can open it. */
   async create(input: NewProjectInput) {
     return tx(async () => {
-      const { projectName, clientName, clientPhone, clientEmail, projectOwner, targetStart, targetHandover, ...address } = input;
+      const { projectName, clientName, clientPhone, clientEmail, projectOwner, targetStart, targetHandover, propertyType, ...address } = input;
       const { userId, role } = ctx();
       const [project] = await ProjectModel.create([{
-        code: await nextCode("PRJ"), name: projectName, clientName, clientPhone, clientEmail, ...address, siteAddress: composeAddress(address),
+        code: await nextCode("PRJ"), name: projectName, clientName, clientPhone, clientEmail, propertyType, ...address, siteAddress: composeAddress(address),
         pmName: projectOwner, stage: "SITE_VISIT", targetStart, targetHandover, leadId: null,
         assignees: userId && role !== "system" && isProjectScoped(role) ? [{ userId, role: "project_manager" }] : [],
       }]);
@@ -116,10 +117,17 @@ export class ProjectsService {
       const project = await loadProject(id);
       if (toDateInput(input.handoverAt) > toDateInput(new Date())) throw rule("The handover date can't be in the future");
       if (project.stage === "CANCELLED") throw rule("Reopen the job before marking it handed over");
+      const signed = await QuotationModel.findOne({ projectId: project._id, status: "ACCEPTED" }).select("acceptedAt").lean();
+      if (signed?.acceptedAt && toDateInput(input.handoverAt) < toDateInput(signed.acceptedAt))
+        throw rule(`The handover date can't be before the client signed on ${formatDate(signed.acceptedAt)}`);
       const from = project.stage as ProjectStage;
       await moveStage(project, "COMPLETED", null);
       project.set({ handoverAt: input.handoverAt, defectsMonths: input.defectsMonths });
-      for (const m of project.milestones) if (m.retention) m.dueDate = addMonths(input.handoverAt, input.defectsMonths);
+      for (const m of project.milestones) {
+        if (m.retention) m.dueDate = addMonths(input.handoverAt, input.defectsMonths);
+        // ponytail: matches the payment by its words ("Handover & keys", due "Handover"); a trigger enum if terms ever need more than text.
+        else if (m.status === "NOT_YET_DUE" && /handover|hand over|handing over/i.test(`${m.name} ${m.trigger ?? ""}`)) m.status = "AWAITING_PAYMENT";
+      }
       await project.save();
       await audit("project.handover", "project", project._id, { from, to: "COMPLETED", handoverAt: input.handoverAt, defectsMonths: input.defectsMonths }, project._id);
       indexProject(project);

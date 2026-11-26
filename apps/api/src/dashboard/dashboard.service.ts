@@ -24,13 +24,15 @@ export class DashboardService {
     const today = mytStartOfDay(now);
 
     // ponytail: reads every open lead and active project per request; fine up to a few hundred each. Move to counting aggregations when an organization outgrows that.
-    const [leads, projects, completedProjects, signedRecently] = await Promise.all([
+    // Completed jobs stay in the attention list: retention, unpaid invoices and vendor bills come due after handover.
+    const [leads, liveProjects, signedRecently] = await Promise.all([
       can(ctx().role as Role, "lead:read") ? LeadModel.find().select("-activities").sort({ createdAt: -1 }).lean() : Promise.resolve([]),
-      ProjectModel.find({ stage: { $nin: ["COMPLETED", "CANCELLED"] } }).lean(),
-      ProjectModel.countDocuments({ stage: "COMPLETED" }),
+      ProjectModel.find({ stage: { $ne: "CANCELLED" } }).lean(),
       QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems sstBps discount").lean(),
     ]);
-    const { cores } = await buildCores(projects);
+    const projects = liveProjects.filter((p) => p.stage !== "COMPLETED");
+    const completedProjects = liveProjects.length - projects.length;
+    const { cores } = await buildCores(liveProjects);
 
     const openLeads = leads.filter((l) => l.status !== "CONVERTED" && l.status !== "LOST");
     const contractValue = projects.reduce((s, p) => s + p.contractValue, 0);

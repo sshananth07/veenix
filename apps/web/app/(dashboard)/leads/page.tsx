@@ -104,7 +104,7 @@ export default async function LeadsPage(props: { searchParams: Promise<Search> }
                   ? "Add your first enquiry with New lead. Convert it into a project once it is qualified."
                   : view === "converted"
                     ? "Leads you convert into projects appear here."
-                    : "Every lead has been converted."}
+                    : "Every lead has been converted or lost. Lost leads are under All."}
             </p>
           </div>
         ) : (

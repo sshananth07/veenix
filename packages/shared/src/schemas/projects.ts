@@ -79,6 +79,7 @@ export const newProjectInput = z
     clientPhone: z.string().trim().min(1, "Phone / WhatsApp is required").max(40),
     clientEmail: z.email({ error: "Enter a valid email" }).nullable().default(null),
     ...requiredAddress,
+    propertyType: optText(),
     projectOwner: optText(120),
     targetStart: dateOrNull,
     targetHandover: dateOrNull,

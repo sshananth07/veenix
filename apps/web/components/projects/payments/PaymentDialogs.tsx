@@ -181,7 +181,7 @@ export function VoidInvoiceDialog({ invoice }: { invoice: InvoiceDto }) {
       action={(fd) => voidInvoice(invoice.id, fd)}
     >
       {!paid && !validating && (
-        <Field label="Reason" htmlFor="reason" required hint="Printed on the credit note and sent to LHDN with a cancellation.">
+        <Field label="Reason" htmlFor="reason" required hint={invoice.eInvoiceStatus === "VALID" ? "Printed on the credit note and sent to LHDN." : "Printed on the credit note."}>
           <Textarea id="reason" name="reason" maxLength={300} rows={3} placeholder="e.g. Billed to the wrong client name" required />
         </Field>
       )}

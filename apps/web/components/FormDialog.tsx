@@ -35,6 +35,7 @@ export function FormDialog({
   defaultOpen = false,
   uploadPurpose,
   perm,
+  onSuccess,
 }: {
   trigger: React.ReactNode;
   title: string;
@@ -52,6 +53,8 @@ export function FormDialog({
   uploadPurpose?: UploadPurpose;
   /** The permission the action needs: the whole dialog, trigger included, is hidden from roles without it. */
   perm?: Permission;
+  /** Runs after a successful save, e.g. to clear a form whose state lives outside the dialog. */
+  onSuccess?: () => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [error, setError] = useState<string | null>(null);
@@ -64,12 +67,20 @@ export function FormDialog({
       try {
         const data = uploadPurpose ? await uploadFormFiles(formData, uploadPurpose) : formData;
         const result = await action(data);
-        if (result.ok) setOpen(false);
-        else setError(result.error);
+        if (result.ok) {
+          setOpen(false);
+          onSuccess?.();
+        } else setError(result.error);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not upload the file");
       }
     });
+
+  // onSubmit, not <form action>: React resets an action form's fields even when the save fails, losing what was typed.
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    run(new FormData(e.currentTarget));
+  };
 
   if (!allowed) return null;
 
@@ -112,7 +123,7 @@ export function FormDialog({
               <span className="sr-only">Close</span>
             </DialogClose>
           </div>
-          <form action={run} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className="grid flex-1 content-start gap-6 overflow-y-auto px-6 py-5">
               {children}
               {errorBox}
@@ -126,7 +137,7 @@ export function FormDialog({
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
-          <form action={run} className="grid gap-4">
+          <form onSubmit={submit} className="grid gap-4">
             {children}
             {errorBox}
             <DialogFooter className="gap-2 sm:gap-0">{buttons}</DialogFooter>

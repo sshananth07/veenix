@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MessageCircleQuestion, Reply, Trash2 } from "lucide-react";
-import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordReply, saveQuotationTerms, setProjectTax, setQuotationOffer, updateLineMarkup } from "@/actions/quotation";
+import { Check, MessageCircleQuestion, Reply, Trash2 } from "lucide-react";
+import { applyMarkupToAll, buildQuotation, discardDraft, recordClientQuestion, recordClientSignature, recordReply, saveQuotationTerms, setProjectTax, setQuotationOffer, updateLineMarkup } from "@/actions/quotation";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { emptyTerm, TermsEditor, termsSum, toFormRows, type TermFormRow } from "@/components/projects/quotation/TermsEditor";
 import { markupToMarginPct } from "@/lib/quotation";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatMoney2 } from "@/lib/utils";
 import { senToInput, toDateInput } from "@veenix/shared";
 
 export function BuildQuotationDialog({ projectId, defaultMarkupPct, lines }: { projectId: string; defaultMarkupPct: number; lines: number }) {
@@ -19,7 +19,7 @@ export function BuildQuotationDialog({ projectId, defaultMarkupPct, lines }: { p
       perm="quotation:write"
       trigger={<Button size="lg">Create quotation</Button>}
       title="Create quotation"
-      description={`All ${lines} priced lines become quotation lines, grouped under their work items. Cost stays locked to the BOM.`}
+      description={`${lines === 1 ? "The priced line becomes a quotation line" : `All ${lines} priced lines become quotation lines`}, grouped under ${lines === 1 ? "its work item" : "their work items"}. Cost stays locked to the BOM.`}
       submitLabel="Create quotation"
       pendingLabel="Creating..."
       action={(fd) => buildQuotation(projectId, fd)}
@@ -83,7 +83,7 @@ export function ProjectTaxDialog({ projectId, jobBps, firmBps, sent }: { project
     <FormDialog
       perm="quotation:write"
       trigger={
-        <Button variant="link" size="sm" className="h-auto px-0">
+        <Button variant="outline" size="sm" className="shrink-0">
           Change
         </Button>
       }
@@ -228,6 +228,29 @@ export function ClientQuestionDialog({ quotationId, revision, clientName, anothe
   );
 }
 
+/** Signing starts the job and its payment schedule, so it asks who signed first, as a VO does. */
+export function ClientSignedDialog({ quotationId, revision, clientName, total }: { quotationId: string; revision: number; clientName: string; total: number }) {
+  return (
+    <FormDialog
+      perm="quotation:record"
+      trigger={
+        <Button size="sm">
+          <Check className="h-3.5 w-3.5" />
+          Client signed
+        </Button>
+      }
+      title={`Client signed Rev ${revision}`}
+      description={`Locks Rev ${revision} at ${formatMoney2(total)}, starts the payment schedule and moves the job to Work in progress.`}
+      submitLabel="Record signature"
+      action={(fd) => recordClientSignature(quotationId, fd)}
+    >
+      <Field label="Signed by" htmlFor="signedBy" required>
+        <Input id="signedBy" name="signedBy" defaultValue={clientName} required />
+      </Field>
+    </FormDialog>
+  );
+}
+
 export function ReplyDialog({ quotationId, revision, question }: { quotationId: string; revision: number; question: string | null }) {
   return (
     <FormDialog
@@ -244,7 +267,7 @@ export function ReplyDialog({ quotationId, revision, question }: { quotationId: 
       action={(fd) => recordReply(quotationId, fd)}
     >
       {question && (
-        <blockquote className="rounded-lg border-l-4 border-primary/40 bg-muted/40 px-3 py-2 text-sm">
+        <blockquote className="rounded-lg bg-muted/40 px-3 py-2 text-sm">
           <div className="mb-0.5 text-xs font-medium text-muted-foreground">Client asked</div>
           {question}
         </blockquote>

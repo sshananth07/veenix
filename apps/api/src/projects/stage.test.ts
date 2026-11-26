@@ -67,14 +67,21 @@ describe("stage moves forward on its own", () => {
   it("Mark handed over completes the job and dates the retention from the defects period", async () => {
     const p = await priced("WORK_IN_PROGRESS");
     await run(() => ProjectModel.updateOne({ _id: p._id }, { $set: { milestones: [
-      { seq: 1, name: "Handover", amount: 10_000, status: "NOT_YET_DUE" },
-      { seq: 2, name: "Retention release", amount: 5_000, status: "NOT_YET_DUE", retention: true },
+      { seq: 1, name: "Handover & keys", trigger: "Handover", amount: 10_000, status: "NOT_YET_DUE" },
+      { seq: 2, name: "Retention release", trigger: "6 months after handover (DLP)", amount: 5_000, status: "NOT_YET_DUE", retention: true },
+      { seq: 3, name: "Ceiling done", amount: 5_000, status: "NOT_YET_DUE" },
     ] } }));
+    await run(() => QuotationModel.create([{ code: "QT-2026-0777", revision: 1, sstBps: 800, projectId: p._id, status: "ACCEPTED", acceptedAt: new Date("2026-02-01") }]));
     await expect(run(() => projects.handover(p._id, { handoverAt: new Date(Date.now() + 2 * 86_400_000), defectsMonths: 6 }))).rejects.toThrow("can't be in the future");
+    await expect(run(() => projects.handover(p._id, { handoverAt: new Date("2026-01-15"), defectsMonths: 6 }))).rejects.toThrow("can't be before the client signed");
     await run(() => projects.handover(p._id, { handoverAt: new Date("2026-03-01"), defectsMonths: 6 }));
     const after = (await read(p._id))!;
     expect(after).toMatchObject({ stage: "COMPLETED", handoverAt: new Date("2026-03-01"), defectsMonths: 6 });
-    expect(after.milestones.map((m) => m.dueDate)).toEqual([null, new Date("2026-09-01")]);
+    expect(after.milestones.map((m) => [m.status, m.dueDate])).toEqual([
+      ["AWAITING_PAYMENT", null],
+      ["NOT_YET_DUE", new Date("2026-09-01")],
+      ["NOT_YET_DUE", null],
+    ]);
   });
 });
 

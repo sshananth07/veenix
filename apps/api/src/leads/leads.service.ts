@@ -26,11 +26,14 @@ export function indexProject(p: { _id: Types.ObjectId; name: string; code: strin
   changed({ kind: "project", projectId: String(p._id) });
 }
 
+// Open means still in play, as Home counts it: not converted, not lost.
+const OPEN_EXCLUDED = ["CONVERTED", "LOST"];
+
 @Injectable()
 export class LeadsService {
   async list(q: { view: "open" | "converted" | "all"; q?: string; source?: string; status?: LeadStatus; page: number }): Promise<LeadListDto> {
     const and: object[] = [];
-    if (q.view === "open") and.push({ status: { $ne: "CONVERTED" } });
+    if (q.view === "open") and.push({ status: { $nin: OPEN_EXCLUDED } });
     if (q.view === "converted") and.push({ status: "CONVERTED" });
     if (q.source) and.push({ source: q.source });
     if (q.status) and.push({ status: q.status });
@@ -38,7 +41,7 @@ export class LeadsService {
     const where = and.length ? { $and: and } : {};
 
     const [open, converted, all, total] = await Promise.all([
-      LeadModel.countDocuments({ status: { $ne: "CONVERTED" } }),
+      LeadModel.countDocuments({ status: { $nin: OPEN_EXCLUDED } }),
       LeadModel.countDocuments({ status: "CONVERTED" }),
       LeadModel.countDocuments(),
       LeadModel.countDocuments(where),

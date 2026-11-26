@@ -18,6 +18,7 @@ export async function createProject(formData: FormData): Promise<ActionResult> {
         clientPhone: str(formData, "clientPhone"),
         clientEmail: optStr(formData, "clientEmail"),
         ...parseAddress(formData, true),
+        propertyType: optStr(formData, "propertyType"),
         projectOwner: optStr(formData, "projectOwner"),
         targetStart: date(formData, "targetStart"),
         targetHandover: date(formData, "targetHandover"),

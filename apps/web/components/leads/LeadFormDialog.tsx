@@ -46,7 +46,15 @@ function SectionTitle({ icon: Icon, children }: { icon: typeof MapPin; children:
   );
 }
 
-export function LeadFormDialog({ lead, trigger, defaultOpen }: { lead?: LeadFormValues; trigger: React.ReactNode; defaultOpen?: boolean }) {
+type LeadFormProps = { lead?: LeadFormValues; trigger: React.ReactNode; defaultOpen?: boolean };
+
+/** A fresh form after every save, so the next new lead doesn't open with the last one's budget. */
+export function LeadFormDialog(props: LeadFormProps) {
+  const [saves, setSaves] = useState(0);
+  return <LeadForm key={saves} {...props} defaultOpen={saves === 0 && props.defaultOpen} onSaved={() => setSaves((n) => n + 1)} />;
+}
+
+function LeadForm({ lead, trigger, defaultOpen, onSaved }: LeadFormProps & { onSaved: () => void }) {
   const [min, setMin] = useState(senToInput(lead?.budgetMin));
   const [max, setMax] = useState(senToInput(lead?.budgetMax));
   const budgetInvalid = min !== "" && max !== "" && Number(max) <= Number(min);
@@ -61,6 +69,7 @@ export function LeadFormDialog({ lead, trigger, defaultOpen }: { lead?: LeadForm
       description={lead ? undefined : "Just enough to react to the enquiry. Detail is added once the lead is qualified."}
       submitLabel={lead ? "Save changes" : "Save lead"}
       action={(fd) => (lead ? updateLead(lead.id, fd) : createLead(fd))}
+      onSuccess={onSaved}
       disabled={budgetInvalid}
     >
       <section className="grid gap-4">

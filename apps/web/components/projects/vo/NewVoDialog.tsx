@@ -25,16 +25,7 @@ export type VoFormValues = {
   programmeImpact: string | null;
 };
 
-/** New variation order, or (with `vo`) editing a draft one. */
-export function NewVoDialog({
-  projectId,
-  projectName,
-  bomItems,
-  defaultMarkupPct,
-  sstBps,
-  vo,
-  trigger,
-}: {
+type VoFormProps = {
   projectId: string;
   projectName: string;
   bomItems: { id: string; workPackage: string; workItemName: string | null }[];
@@ -43,7 +34,15 @@ export function NewVoDialog({
   sstBps: number;
   vo?: VoFormValues;
   trigger?: React.ReactNode;
-}) {
+};
+
+/** New variation order, or (with `vo`) editing a draft one. A fresh form after every save. */
+export function NewVoDialog(props: VoFormProps) {
+  const [saves, setSaves] = useState(0);
+  return <VoForm key={saves} {...props} onSaved={() => setSaves((n) => n + 1)} />;
+}
+
+function VoForm({ projectId, projectName, bomItems, defaultMarkupPct, sstBps, vo, trigger, onSaved }: VoFormProps & { onSaved: () => void }) {
   const [bomItemId, setBomItemId] = useState(vo?.bomItem?.id ?? "");
   const [reason, setReason] = useState(vo?.reason ?? "");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -64,6 +63,7 @@ export function NewVoDialog({
       description="Extra scope after the contract. The client must sign it before work changes."
       submitLabel={vo ? "Save" : "Create"}
       action={(fd) => (vo ? updateVariationOrder(vo.id, fd) : createVariationOrder(projectId, fd))}
+      onSuccess={onSaved}
       uploadPurpose="vo"
     >
       <Field label="Project" htmlFor="projectDisplay">

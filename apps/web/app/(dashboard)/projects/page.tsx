@@ -90,7 +90,7 @@ export default async function ProjectsPage() {
                       </div>
 
                       <div className="text-sm font-semibold tabular-nums">
-                        {isWip ? `${formatCurrency(billed)} billed` : formatCurrency(p.contractValue)}
+                        {isWip ? `${formatCurrency(billed)} collected` : formatCurrency(p.contractValue)}
                       </div>
                       {isWip && p.contractValue > 0 && (
                         <div className="h-1.5 overflow-hidden rounded-full bg-muted">

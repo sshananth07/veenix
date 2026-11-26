@@ -3,7 +3,8 @@
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MY_STATES, type AddressParts } from "@/lib/address";
+import { useState } from "react";
+import { MY_STATES, stateFromPostcode, type AddressParts } from "@/lib/address";
 
 // Malaysian address block: up to three lines, then postcode, city and state.
 // Renders plain named inputs so it drops into any FormDialog.
@@ -20,6 +21,12 @@ export function AddressFields({
   // lays the three address lines out side by side.
   layout?: "boxed" | "inline";
 }) {
+  // The postcode fills an empty state; picking a state yourself always wins.
+  const [state, setState] = useState(values?.state ?? "");
+  const onPostcode = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const guess = stateFromPostcode(e.target.value);
+    if (!state && guess) setState(guess);
+  };
   if (layout === "inline") {
     return (
       <div className="grid gap-4">
@@ -36,13 +43,13 @@ export function AddressFields({
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Postcode" htmlFor="postcode" required={required}>
-            <Input id="postcode" name="postcode" defaultValue={values?.postcode ?? ""} placeholder="e.g. 43000" inputMode="numeric" maxLength={5} pattern="\d{5}" title="5 digits, e.g. 47300" required={required} />
+            <Input id="postcode" name="postcode" defaultValue={values?.postcode ?? ""} placeholder="e.g. 43000" inputMode="numeric" maxLength={5} pattern="\d{5}" title="5 digits, e.g. 47300" onChange={onPostcode} required={required} />
           </Field>
           <Field label="City" htmlFor="city" required={required}>
             <Input id="city" name="city" defaultValue={values?.city ?? ""} placeholder="e.g. Shah Alam" required={required} />
           </Field>
           <Field label="State" htmlFor="state" required={required}>
-            <Select name="state" defaultValue={values?.state || undefined} required={required}>
+            <Select name="state" value={state} onValueChange={setState} required={required}>
               <SelectTrigger id="state">
                 <SelectValue placeholder="Select state" />
               </SelectTrigger>
@@ -88,6 +95,7 @@ export function AddressFields({
             maxLength={5}
             pattern="\d{5}"
             title="5 digits, e.g. 47300"
+            onChange={onPostcode}
             required={required}
           />
         </Field>
@@ -95,7 +103,7 @@ export function AddressFields({
           <Input id="city" name="city" defaultValue={values?.city ?? ""} placeholder="Petaling Jaya" required={required} />
         </Field>
         <Field label="State" htmlFor="state" required={required}>
-          <Select name="state" defaultValue={values?.state || undefined} required={required}>
+          <Select name="state" value={state} onValueChange={setState} required={required}>
             <SelectTrigger id="state">
               <SelectValue placeholder="Select state" />
             </SelectTrigger>

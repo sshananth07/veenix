@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Check, Eye, FilePlus2, FileText, Lock, MessageCircleQuestion, MoreVertical, Reply, Send, Square } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Eye, FilePlus2, FileText, Lock, MessageCircleQuestion, MoreVertical, Percent, Reply, Send, Square } from "lucide-react";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import type { BomCost, Blocker } from "@veenix/shared";
 import { groupByWorkItem, quotationTotals } from "@/lib/quotation";
 import { cn, formatCurrency, formatDate, formatDateTime, formatMoney2 } from "@/lib/utils";
 import { requireSession } from "@/lib/session";
-import { createRevision, sendQuotation, recordClientResponse } from "@/actions/quotation";
+import { createRevision, sendQuotation, recordClientViewed } from "@/actions/quotation";
 import { ActionButton } from "@/components/ActionButton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StaticMenuItem } from "@/components/ui/StaticMenuItem";
-import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, DiscardDraftMenuItem, ProjectTaxDialog, QuotationOfferDialog, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
+import { BuildQuotationDialog, BulkMarkupDialog, ClientQuestionDialog, ClientSignedDialog, DiscardDraftMenuItem, ProjectTaxDialog, QuotationOfferDialog, QuotationTermsDialog, ReplyDialog } from "@/components/projects/quotation/QuotationDialogs";
 import { QuotationTable } from "@/components/projects/quotation/QuotationTable";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
@@ -76,12 +76,6 @@ export function QuotationTab({
               )}
             </Link>
           ))}
-          <span className="ml-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-            SST {current.sstBps / 100}%{isDraft ? (project.sstBps == null ? " (firm rate)" : " (this job)") : ""}
-            {!clientView && !signed && (
-              <ProjectTaxDialog projectId={project.id} jobBps={project.sstBps} firmBps={project.pricing.sstBps} sent={versions.some((q) => q.status !== "DRAFT")} />
-            )}
-          </span>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -152,7 +146,12 @@ export function QuotationTab({
         </div>
 
         <div className="grid gap-4 @5xl:grid-cols-3">
-          <SummaryCard totals={totals} sstBps={current.sstBps} validUntil={current.validUntil} />
+          <SummaryCard
+            totals={totals}
+            sstBps={current.sstBps}
+            validUntil={current.validUntil}
+            tax={clientView ? null : <TaxSetting project={project} current={current} locked={!!signed} sent={versions.some((q) => q.status !== "DRAFT")} />}
+          />
           <TermsCard terms={current.terms} amounts={termAmounts} total={totals.total} />
           {isDraft && !clientView && <PendingActionCard readiness={readiness} termsOk={termsOk} />}
         </div>
@@ -195,17 +194,14 @@ function ConversationSection({ quotation, clientName, open }: { quotation: Quota
         {open && (
           <div className="flex flex-wrap gap-2">
             {quotation.status === "SENT" && (
-              <ActionButton perm="quotation:record" variant="outline" size="sm" action={recordClientResponse.bind(null, quotation.id, "VIEWED")}>
+              <ActionButton perm="quotation:record" variant="outline" size="sm" action={recordClientViewed.bind(null, quotation.id)}>
                 <Eye className="h-3.5 w-3.5" />
                 Client viewed it
               </ActionButton>
             )}
             {quotation.status === "QUESTIONED" && <ReplyDialog quotationId={quotation.id} revision={quotation.revision} question={lastQuestion} />}
             <ClientQuestionDialog quotationId={quotation.id} revision={quotation.revision} clientName={clientName} another={asked > 0} />
-            <ActionButton perm="quotation:record" size="sm" action={recordClientResponse.bind(null, quotation.id, "ACCEPTED", clientName)}>
-              <Check className="h-3.5 w-3.5" />
-              Client signed
-            </ActionButton>
+            <ClientSignedDialog quotationId={quotation.id} revision={quotation.revision} clientName={clientName} total={quotation.totals.total} />
           </div>
         )}
       </div>
@@ -215,7 +211,7 @@ function ConversationSection({ quotation, clientName, open }: { quotation: Quota
       ) : (
         <ol className="mt-5 space-y-3">
           {events.map((e) => (
-            <ThreadEntry key={e.id} event={e} clientName={clientName} />
+            <ThreadEntry key={e.id} event={e} clientName={clientName} signedBy={quotation.signedBy} />
           ))}
         </ol>
       )}
@@ -230,7 +226,7 @@ function ConversationSection({ quotation, clientName, open }: { quotation: Quota
   );
 }
 
-async function ThreadEntry({ event, clientName }: { event: QuotationEvent; clientName: string }) {
+async function ThreadEntry({ event, clientName, signedBy }: { event: QuotationEvent; clientName: string; signedBy: string | null }) {
   const userName = (await requireSession()).user.name;
   if (event.type === "QUESTIONED" || event.type === "REPLIED") {
     const client = event.type === "QUESTIONED";
@@ -248,7 +244,7 @@ async function ThreadEntry({ event, clientName }: { event: QuotationEvent; clien
     );
   }
   const label =
-    event.type === "SENT" ? "Sent to the client" : event.type === "VIEWED" ? "Client viewed the quotation" : `Signed by ${clientName}`;
+    event.type === "SENT" ? "Sent to the client" : event.type === "VIEWED" ? "Client viewed the quotation" : `Signed by ${signedBy || clientName}`;
   return (
     <li className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
       <span className={cn("h-px flex-1 bg-border")} />
@@ -349,7 +345,8 @@ function Timeline({ quotation }: { quotation: Quotation }) {
   const steps = [
     { label: "Draft", at: quotation.createdAt, done: true, detail: null as string | null },
     { label: "Sent to client", at: quotation.sentAt, done: !!quotation.sentAt, detail: null },
-    { label: "Viewed", at: quotation.viewedAt, done: !!quotation.viewedAt, detail: questions.length ? `${questions.length} question${questions.length > 1 ? "s" : ""} raised` : null },
+    // A client who signed has seen it, even if nobody recorded the view.
+    { label: "Viewed", at: quotation.viewedAt, done: !!(quotation.viewedAt || quotation.acceptedAt), detail: questions.length ? `${questions.length} question${questions.length > 1 ? "s" : ""} raised` : null },
     { label: "Signed", at: quotation.acceptedAt, done: !!quotation.acceptedAt, detail: quotation.signedBy },
   ];
   const currentIndex = steps.findIndex((s) => !s.done);
@@ -378,7 +375,7 @@ function Timeline({ quotation }: { quotation: Quotation }) {
               {s.done ? <Check className="h-4 w-4" strokeWidth={3} /> : i + 1}
             </span>
             <div className={cn("mt-2 text-sm", isCurrent ? "font-semibold" : s.done ? "font-medium" : "text-muted-foreground")}>{s.label}</div>
-            <div className="text-xs text-muted-foreground">{s.done ? formatDateTime(s.at) : isCurrent ? "Waiting" : "-"}</div>
+            <div className="text-xs text-muted-foreground">{s.done ? (s.at ? formatDateTime(s.at) : "Not recorded") : isCurrent ? "Waiting" : "-"}</div>
             {s.detail && <div className="text-xs text-muted-foreground">{s.detail}</div>}
           </li>
         );
@@ -387,7 +384,30 @@ function Timeline({ quotation }: { quotation: Quotation }) {
   );
 }
 
-function SummaryCard({ totals, sstBps, validUntil }: { totals: ReturnType<typeof quotationTotals>; sstBps: number; validUntil: Date | string | null }) {
+/** The job's SST setting, under the totals it drives. */
+function TaxSetting({ project, current, locked, sent }: { project: ProjectDetail; current: Quotation; locked: boolean; sent: boolean }) {
+  const jobPct = (project.sstBps ?? project.pricing.sstBps) / 100;
+  const source = project.sstBps == null ? "the firm rate from Settings" : "set for this job";
+  const note = locked
+    ? `Fixed at ${current.sstBps / 100}% when the client signed.`
+    : current.status === "DRAFT"
+      ? `SST ${jobPct}%, ${source}.`
+      : `Rev ${current.revision} was sent at ${current.sstBps / 100}%. The job is at ${jobPct}% (${source}); a change applies from the next revision.`;
+  return (
+    <div className="mt-4 flex items-start justify-between gap-3 border-t pt-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5 text-sm font-medium">
+          <Percent className="h-3.5 w-3.5 text-muted-foreground" />
+          Tax
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>
+      </div>
+      {!locked && <ProjectTaxDialog projectId={project.id} jobBps={project.sstBps} firmBps={project.pricing.sstBps} sent={sent} />}
+    </div>
+  );
+}
+
+function SummaryCard({ totals, sstBps, validUntil, tax }: { totals: ReturnType<typeof quotationTotals>; sstBps: number; validUntil: Date | string | null; tax: React.ReactNode }) {
   return (
     <div className="rounded-xl border bg-card p-5 shadow-xs">
       <h3 className="mb-3 font-semibold">Quotation Summary</h3>
@@ -412,6 +432,7 @@ function SummaryCard({ totals, sstBps, validUntil }: { totals: ReturnType<typeof
         </div>
       </dl>
       {validUntil && <p className="mt-3 text-xs text-muted-foreground">Valid until {formatDate(validUntil)}</p>}
+      {tax}
     </div>
   );
 }
