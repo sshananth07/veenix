@@ -31,7 +31,7 @@
     "mammoth": "^1.13.0",
     "mongoose": "^8.24.7",
     "nestjs-cls": "^7.0.1",
-    "node-forge": "^1.4.2",
+    "node-forge": "^1.4.3",
     "nodemailer": "^10.2.1",
     "openai": "^7.47.0",
     "qrcode": "^1.5.4",
@@ -55,6 +55,6 @@
     "tsx": "^4.23.15",
     "typescript": "^5.8.3",
     "unplugin-swc": "^2.0.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }
