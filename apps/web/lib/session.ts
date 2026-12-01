@@ -46,7 +46,7 @@ export async function apiRaw<T>(path: string, init: { method?: string; body?: un
 
 export const requireOrg = cache(async (): Promise<{ me: MeDto; orgId: string; role: Role }> => {
   const me = await apiRaw<MeDto>("/me");
-  if (me.memberships.length === 0) redirect("/onboarding");
+  if (me.memberships.length === 0) redirect(me.inactiveOrgs.length ? "/suspended" : "/onboarding");
   const chosen = (await cookies()).get(ORG_COOKIE)?.value;
   const m = me.memberships.find((x) => x.orgId === chosen) ?? me.memberships[0];
   return { me, orgId: m.orgId, role: m.role };

@@ -3,7 +3,7 @@ import { Logger } from "@nestjs/common";
 import { Types } from "mongoose";
 import { CONTENT_TYPES, MAX_UPLOAD_BYTES } from "@veenix/shared";
 import { runAsMember } from "../auth/member-ctx";
-import { AppError } from "../common/errors";
+import { AppError, orgInactive } from "../common/errors";
 import { tx } from "../common/tx";
 import { registerJob } from "../jobs/jobs";
 import { accountRefused, UNAVAILABLE } from "../assistant/limits";
@@ -203,6 +203,7 @@ registerJob<{ messageId: string }>(
       await WhatsAppLinkModel.updateOne({ phone: link.phone }, { $set: { activeOrgId: null } });
       await replyAndStop(e, "You're no longer a member of that organisation. Send your message again to choose another.");
     }
+    if (r === "org_inactive") await replyAndStop(e, orgInactive().message);
   },
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,

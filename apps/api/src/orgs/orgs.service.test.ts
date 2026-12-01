@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Types } from "mongoose";
 import { OrgsService } from "./orgs.service";
 import { MembershipModel } from "./membership.model";
+import { OrgModel } from "./org.model";
 import { runWithCtx, setUser } from "../common/context";
 import { asOrg, newId } from "../../test/ctx";
 import { ensureBucket, getObject, newKey, putObject, rememberUpload } from "../storage/storage";
@@ -14,6 +15,19 @@ const asUser = <T>(user: { id: ReturnType<typeof newId>; email: string }, fn: ()
 describe("OrgsService", () => {
   const owner = { id: newId(), email: "owner@x.my" };
   const admin = { id: newId(), email: "admin@x.my" };
+
+  it("/me lists suspended and deleting firms apart from the ones the user can open", async () => {
+    const user = { id: newId(), email: "two@x.my" };
+    const [open, paused, closing] = await OrgModel.create([
+      { companyName: "Open Sdn Bhd", createdBy: user.id },
+      { companyName: "Paused Sdn Bhd", createdBy: user.id, status: "suspended" },
+      { companyName: "Closing Sdn Bhd", createdBy: user.id, status: "deleting" },
+    ]);
+    await MembershipModel.create([open, paused, closing].map((o) => ({ orgId: o._id, userId: user.id, role: "owner" })));
+    const me = await asUser(user, () => svc.me());
+    expect(me.memberships.map((m) => m.companyName)).toEqual(["Open Sdn Bhd"]);
+    expect(me.inactiveOrgs.map((o) => o.companyName).sort()).toEqual(["Closing Sdn Bhd", "Paused Sdn Bhd"]);
+  });
 
   it("makes the creator the owner", async () => {
     const { orgId } = await asUser(owner, () => svc.create({ companyName: "Wawasan Interior" }));

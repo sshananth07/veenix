@@ -295,6 +295,18 @@ describe("WhatsApp inbound", () => {
     await WhatsAppLinkModel.create({ phone: ALICE, userId: alice, activeOrgId: org, verifiedAt: new Date() });
   });
 
+  it("a member of a suspended firm is told so, and nothing runs", async () => {
+    await OrgModel.updateOne({ _id: org }, { $set: { status: "suspended" } });
+    try {
+      await deliver(text(ALICE, "Taman Desa tiling done"));
+      expect(sentTo(ALICE)).toEqual(["This organization is suspended"]);
+      expect(llm).not.toHaveBeenCalled();
+      expect((await WhatsAppLinkModel.findOne({ phone: ALICE }).lean())!.activeOrgId).toEqual(org);
+    } finally {
+      await OrgModel.updateOne({ _id: org }, { $set: { status: "active" } });
+    }
+  });
+
   it("a person in two organizations is asked which, and nothing runs until they choose", async () => {
     await deliver(text(BOB, "how many projects?"));
     expect(llm).not.toHaveBeenCalled();

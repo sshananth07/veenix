@@ -12,7 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="flex min-h-screen bg-background">
         {/* A size container: page layouts follow the space left beside the assistant, not the window. */}
         <div className="@container min-w-0 flex-1">
-          <NavBar user={{ name: user.name, email: user.email, avatarUrl: me.user.avatarUrl }} orgs={me.memberships} currentOrgId={orgId} role={role} />
+          <NavBar user={{ name: user.name, email: user.email, avatarUrl: me.user.avatarUrl }} orgs={me.memberships} currentOrgId={orgId} role={role} platform={me.user.platformRole === "superadmin"} />
           <main className="mx-auto max-w-[1400px] px-6 py-6">{children}</main>
         </div>
         <AssistantPanel />

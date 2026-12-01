@@ -1,0 +1,22 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { MeDto } from "@veenix/shared";
+import { apiRaw, requireSession } from "@/lib/session";
+
+// No requireOrg: the operator may belong to no organization. The API checks the role again on every platform route.
+export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
+  await requireSession();
+  const me = await apiRaw<MeDto>("/me");
+  if (me.user.platformRole !== "superadmin") notFound();
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-5 px-6">
+          <span className="text-xl font-bold tracking-tight text-primary">Veenix Platform</span>
+          {me.memberships.length > 0 && <Link href="/" className="ml-auto text-sm font-medium text-muted-foreground hover:text-foreground">Back to Veenix</Link>}
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1400px] px-6 py-6">{children}</main>
+    </div>
+  );
+}

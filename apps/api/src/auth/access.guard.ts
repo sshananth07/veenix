@@ -3,12 +3,13 @@ import { Reflector } from "@nestjs/core";
 import { Types } from "mongoose";
 import type { Request } from "express";
 import { can, type Permission, type Role } from "@veenix/shared";
-import { IS_PUBLIC, NO_ORG, PERMISSIONS, RATE_LIMIT } from "../common/decorators";
-import { AppError, forbidden, unauthenticated } from "../common/errors";
+import { IS_PUBLIC, NO_ORG, PERMISSIONS, PLATFORM, RATE_LIMIT } from "../common/decorators";
+import { AppError, forbidden, orgInactive, unauthenticated } from "../common/errors";
 import { setCtx, setUser } from "../common/context";
 import { rateLimit } from "../common/rate-limit";
 import { verifyIdentity } from "./identity";
 import { userFor } from "../users/users";
+import { PlatformAuditModel } from "../platform/platform-audit.model";
 import { memberCtx } from "./member-ctx";
 
 @Injectable()
@@ -27,6 +28,14 @@ export class AccessGuard implements CanActivate {
     setUser(user);
     await rateLimit(`u:${user.id}`, meta<number>(RATE_LIMIT) ?? 600);
 
+    if (meta<boolean>(PLATFORM)) {
+      if (user.platformRole !== "superadmin") throw forbidden("Platform administrators only");
+      const target = req.params?.orgId ?? (req.body as { orgId?: unknown } | undefined)?.orgId;
+      const orgId = typeof target === "string" && /^[a-f\d]{24}$/i.test(target) ? new Types.ObjectId(target) : null;
+      await PlatformAuditModel.create({ actorId: user.id, method: req.method, path: req.originalUrl.split("?")[0], orgId });
+      return true;
+    }
+
     if (meta<boolean>(NO_ORG)) return true;
 
     const required = meta<Permission[]>(PERMISSIONS);
@@ -39,7 +48,8 @@ export class AccessGuard implements CanActivate {
     if (!/^[a-f\d]{24}$/i.test(orgHeader)) throw forbidden("Choose an organization first");
     const orgId = new Types.ObjectId(orgHeader);
     const c = await memberCtx(orgId, user.id);
-    if (!c) throw forbidden("You are not a member of this organization");
+    if (c === "not_a_member") throw forbidden("You are not a member of this organization");
+    if (c === "org_inactive") throw orgInactive();
     for (const p of required) if (!can(c.role as Role, p)) throw forbidden();
     setCtx(c);
     return true;

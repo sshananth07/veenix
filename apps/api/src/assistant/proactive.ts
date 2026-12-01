@@ -1,10 +1,9 @@
 import mongoose, { type Types } from "mongoose";
-import { runAsMember } from "../auth/member-ctx";
+import { memberCtx, runAsMember } from "../auth/member-ctx";
 import { ctx } from "../common/context";
 import { redis } from "../common/redis";
 import { registerJob } from "../jobs/jobs";
 import { JobModel } from "../jobs/job.model";
-import { MembershipModel } from "../orgs/membership.model";
 import { ProjectModel } from "../projects/project.model";
 import { deleteObject } from "../storage/storage";
 import { TaskModel } from "../tasks/task.model";
@@ -85,7 +84,7 @@ registerJob<{ userId: string; date: string }>(
     // Unlinked, opted out, or switched organisation since this was queued.
     if (!link?.notify || !link.activeOrgId?.equals(ctx().orgId)) return;
     const s = await runAsMember(link.activeOrgId, link.userId, () => buildSummary());
-    if (!s || s === "not_a_member") return;
+    if (!s || typeof s === "string") return; // nothing to report, or no longer able to act there
     if (inWindow(link)) await sendText(link.phone, summaryText(s));
     else {
       // The owner's approved morning_summary template: {{1}} overdue, {{2}} due today, {{3}} waiting approval, {{4}} quiet projects. Its wording claims no changes.
@@ -106,7 +105,7 @@ registerJob<{ taskId: string; dueAt: string }>(
     // Done, deleted or rescheduled since this was queued: nothing (a reschedule queues its own reminder).
     const task = await TaskModel.findOne({ _id: taskId, status: "open", dueAt: new Date(dueAt) }).lean();
     if (!task?.assigneeId || task.dueAt! <= new Date()) return; // too late: without the per-minute cron a job can wait for the next request
-    if (!(await MembershipModel.exists({ orgId: task.orgId, userId: task.assigneeId, status: "active" }))) return;
+    if (typeof (await memberCtx(task.orgId, task.assigneeId)) === "string") return; // removed, or the organization is suspended
     const link = await WhatsAppLinkModel.findOne({ userId: task.assigneeId }).lean();
     if (!link?.notify) return;
     const title = task.title.replace(/\s+/g, " ").slice(0, 200), at = timeInMalaysia(task.dueAt!);

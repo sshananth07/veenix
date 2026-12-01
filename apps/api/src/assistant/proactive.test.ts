@@ -6,6 +6,7 @@ import { env } from "../config/env";
 import { enqueue, runDue } from "../jobs/jobs";
 import { JobModel } from "../jobs/job.model";
 import { MembershipModel } from "../orgs/membership.model";
+import { OrgModel } from "../orgs/org.model";
 import { ProjectModel } from "../projects/project.model";
 import { deleteObject, ensureBucket, getObject, putObject } from "../storage/storage";
 import { JobsController } from "../jobs/jobs.controller";
@@ -164,6 +165,17 @@ describe("morning summary", () => {
     expect(sentTo(DAVE)).toHaveLength(0); // removed from the organisation
   });
 
+  it("a suspended firm's members get no summary", async () => {
+    await OrgModel.create({ _id: org, companyName: "Paused", createdBy: bob, status: "suspended" });
+    try {
+      await scheduleDaily(await someDay(5));
+      await runDue(50);
+      expect(sentTo(ALICE)).toHaveLength(0);
+    } finally {
+      await OrgModel.deleteOne({ _id: org });
+    }
+  });
+
   it("does nothing when the person unlinked or opted out after it was queued", async () => {
     await scheduleDaily(await someDay(4));
     await WhatsAppLinkModel.updateOne({ userId: alice }, { $set: { notify: false } });
@@ -268,6 +280,18 @@ describe("task reminders", () => {
     await JobModel.updateOne({ "payload.taskId": id }, { $set: { "payload.dueAt": past } });
     await reachReminders(id);
     expect(sentTo(ALICE)).toHaveLength(0);
+  });
+
+  it("a suspended firm's reminder sends nothing and the job completes", async () => {
+    const { id } = await asCreator(() => tasks.create({ title: "Paused firm task", assigneeId: String(alice), dueAt: inHours(3) }));
+    await OrgModel.create({ _id: org, companyName: "Paused", createdBy: bob, status: "suspended" });
+    try {
+      await reachReminders(id);
+      expect(sentTo(ALICE)).toHaveLength(0);
+      expect((await reminderOf(id))[0].status).toBe("done");
+    } finally {
+      await OrgModel.deleteOne({ _id: org });
+    }
   });
 
   it("no assignee or no link: nothing is sent and the job completes", async () => {

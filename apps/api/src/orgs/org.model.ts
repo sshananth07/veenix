@@ -16,7 +16,8 @@ const orgSchema = new Schema(
     minMarkupPct: { type: Number, default: 20 },
     sstBps: { type: Number, default: 800 },
     einvoice: { type: Schema.Types.Mixed, default: null }, // plan 10
-    status: { type: String, enum: ["active", "suspended"], default: "active" },
+    status: { type: String, enum: ["active", "suspended", "deleting"], default: "active" },
+    deleteAt: { type: Date, default: null },
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { collection: "organizations", timestamps: true },

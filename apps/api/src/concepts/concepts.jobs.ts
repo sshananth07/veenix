@@ -38,7 +38,7 @@ async function failRender(p: GenerateJob) {
 function asMember(what: string, step: (id: Types.ObjectId) => Promise<void>) {
   return async (p: GenerateJob) => {
     const r = await runAsMember(ctx().orgId, new Types.ObjectId(p.userId), () => step(new Types.ObjectId(p.conceptId)));
-    if (r === "not_a_member") log.warn(`Dropped ${what} ${p.conceptId}: ${p.userId} is no longer a member`);
+    if (r === "not_a_member" || r === "org_inactive") log.warn(`Dropped ${what} ${p.conceptId}: ${r}`);
   };
 }
 

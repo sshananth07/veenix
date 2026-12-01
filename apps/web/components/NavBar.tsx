@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CircleUserRound, FolderKanban, Home, ListChecks, LogOut, Settings, Truck, Users } from "lucide-react";
+import { BarChart3, CircleUserRound, FolderKanban, Home, ListChecks, LogOut, Settings, ShieldCheck, Truck, Users } from "lucide-react";
 import { can, type MeDto, type Permission, type Role } from "@veenix/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -28,14 +28,16 @@ export function NavBar({
   orgs,
   currentOrgId,
   role,
+  platform,
 }: {
   user: { name: string; email: string; avatarUrl: string | null };
   orgs: MeDto["memberships"];
   currentOrgId: string;
   role: Role;
+  platform: boolean;
 }) {
   const pathname = usePathname();
-  const links = LINKS.filter((l) => !l.needs || can(role, l.needs));
+  const links = [...LINKS.filter((l) => !l.needs || can(role, l.needs)), ...(platform ? [{ href: "/platform", label: "Platform", icon: ShieldCheck }] : [])];
   return (
     <header className="border-b bg-card">
       {/* Measured against the page container: labels need ~86rem; below that the links go icon-only rather than scroll out of sight. */}

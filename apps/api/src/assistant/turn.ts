@@ -68,7 +68,7 @@ registerJob<TurnJob>(
   "assistant.turn",
   async (p) => {
     const r = await runAsMember(ctx().orgId, new Types.ObjectId(p.userId), () => runTurn(new Types.ObjectId(p.conversationId), new Types.ObjectId(p.messageId)));
-    if (r === "not_a_member") log.warn(`Dropped a message from ${p.userId}: no longer a member`);
+    if (r === "not_a_member" || r === "org_inactive") log.warn(`Dropped a message from ${p.userId}: ${r}`);
   },
   {
     retryDelayMs: (attempts) => [5_000, 20_000, 60_000][attempts - 1] ?? 60_000,

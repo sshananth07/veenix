@@ -9,6 +9,7 @@ import { executeTool } from "./tools";
 import { costMicros, DAILY_SPEND_CAP_MICROS, MAX_LOOP_TURNS } from "./limits";
 import { env } from "../config/env";
 import { MembershipModel } from "../orgs/membership.model";
+import { OrgModel } from "../orgs/org.model";
 import { runDue } from "../jobs/jobs";
 import { JobModel } from "../jobs/job.model";
 import { redis } from "../common/redis";
@@ -102,6 +103,17 @@ describe("assistant turn", () => {
     await as(() => startTurn({ conversationId: conv, text: "hi", attachments: [] })); // no membership exists for this user
     await runDue();
     expect(await JobModel.findOne({ type: "assistant.turn" }).lean()).toMatchObject({ status: "done" });
+    expect(llm).not.toHaveBeenCalled();
+  });
+
+  it("drops a queued turn once the organization is suspended", async () => {
+    const paused = newId();
+    await OrgModel.create({ _id: paused, companyName: "Paused", createdBy: user, status: "suspended" });
+    await MembershipModel.create({ orgId: paused, userId: user, role: "owner" });
+    const conv = await as(async () => (await AssistantConversationModel.create([{ userId: user, channel: "app" }]))[0]._id, paused);
+    await as(() => startTurn({ conversationId: conv, text: "hi", attachments: [] }), paused);
+    await runDue();
+    expect(await JobModel.findOne({ type: "assistant.turn", orgId: paused }).lean()).toMatchObject({ status: "done" });
     expect(llm).not.toHaveBeenCalled();
   });
 

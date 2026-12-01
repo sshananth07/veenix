@@ -194,6 +194,8 @@ export interface OrgDto {
 export interface MeDto {
   user: { id: Id; name: string; email: string; platformRole: "superadmin" | null; avatarUrl: string | null };
   memberships: { orgId: Id; companyName: string; role: Role }[];
+  /** Organizations the user still belongs to that are suspended or being deleted. */
+  inactiveOrgs: { orgId: Id; companyName: string }[];
 }
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }
 export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: Date; createdAt: Date }

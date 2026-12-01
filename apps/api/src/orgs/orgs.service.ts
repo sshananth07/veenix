@@ -32,13 +32,14 @@ export class OrgsService {
     const u = currentUser();
     const memberships = await MembershipModel.find({ userId: u.id, status: "active" }).lean();
     const [orgs, stored] = await Promise.all([
-      OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) }, status: "active" }).lean(),
+      OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) } }).lean(),
       UserModel.findById(u.id).select("avatarKey").lean(),
     ]);
     const avatarUrl = stored?.avatarKey ? await downloadUrl(stored.avatarKey, "avatar", true, 3_600) : null;
     return {
       user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole, avatarUrl },
-      memberships: orgs.map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
+      memberships: orgs.filter((o) => o.status === "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
+      inactiveOrgs: orgs.filter((o) => o.status !== "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName })),
     };
   }
 

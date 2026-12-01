@@ -11,6 +11,7 @@ export default async function OnboardingPage() {
   await requireSession();
   const me = await apiRaw<MeDto>("/me");
   if (me.memberships.length > 0) redirect("/");
+  if (me.inactiveOrgs.length > 0) redirect("/suspended");
   return (
     <form action={createOrganization} className={`${authCard} space-y-5`}>
       <div>
