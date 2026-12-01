@@ -9,7 +9,7 @@ with their own account and two-step verification.
 1. Install Node 24, pnpm 10 and Docker Desktop.
 2. pnpm install
 3. pnpm services:up
-4. pnpm --filter api storage:init && pnpm --filter api db:indexes
+4. pnpm --filter api storage:init   (the API sets up its database and search indexes itself when it starts)
 5. pnpm dev   (web on http://localhost:3100, API on http://localhost:4000)
 6. Sign up at http://localhost:3100/signup. Emails arrive at http://localhost:8025.
 

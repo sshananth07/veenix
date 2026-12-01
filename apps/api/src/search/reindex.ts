@@ -3,8 +3,33 @@ import { ProjectModel } from "../projects/project.model";
 import { VendorModel } from "../vendors/vendor.model";
 import { QuotationModel } from "../quotations/quotation.model";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
+import mongoose from "mongoose";
 import { InvoiceModel } from "../billing/invoice.model";
-import { indexEntry } from "./search";
+import { runWithCtx, systemCtx } from "../common/context";
+import { OrgModel } from "../orgs/org.model";
+import { ensureSearchIndex, indexEntry } from "./search";
+
+/**
+ * Makes the database ready for search without anyone running a command, and says what it fixed. Runs at startup and
+ * on every cron run, so a fresh cluster or a restarted local container heals itself; cheap when nothing is wrong.
+ * - Collection indexes: missing ones are added. Nothing is dropped (`pnpm --filter api db:indexes` still does that).
+ * - The Atlas Search index: created when missing, updated only when its definition changed.
+ * - Search entries: rebuilt for every organisation when there are none.
+ */
+export async function ensureSearchReady(): Promise<string[]> {
+  const fixed: string[] = [];
+  const results = await Promise.allSettled(mongoose.modelNames().map((n) => mongoose.model(n).createIndexes()));
+  results.forEach((r, i) => r.status === "rejected" && fixed.push(`indexes for ${mongoose.modelNames()[i]} failed: ${r.reason instanceof Error ? r.reason.message : r.reason}`));
+  const change = await ensureSearchIndex();
+  if (change) fixed.push(`search index ${change}`);
+  // The raw count: the tenant plugin refuses estimatedDocumentCount on SearchEntryModel.
+  if ((await mongoose.connection.collection("search_entries").estimatedDocumentCount()) === 0) {
+    const orgIds = (await OrgModel.find().select("_id").lean()).map((o) => o._id);
+    for (const orgId of orgIds) await runWithCtx(systemCtx(orgId), reindexOrg);
+    if (orgIds.length) fixed.push(`search entries rebuilt for ${orgIds.length} organisation(s)`);
+  }
+  return fixed;
+}
 
 /** Rewrites the current organisation's search entries from its records, for data written outside the services (seeds, migrations). */
 export async function reindexOrg() {

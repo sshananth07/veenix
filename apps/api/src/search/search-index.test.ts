@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import mongoose from "mongoose";
-import { SEARCH_INDEX_DEFINITION, searchIndexMissing } from "./search";
+import { OrgModel } from "../orgs/org.model";
+import { ProjectModel } from "../projects/project.model";
+import { asOrg, newId } from "../../test/ctx";
+import { ensureSearchReady } from "./reindex";
 
-describe("searchIndexMissing", () => {
-  it("reports a collection with no search index", async () => {
-    await mongoose.connection.createCollection("no_search_index");
-    expect(await searchIndexMissing("no_search_index")).toBe(true);
-  });
+describe("ensureSearchReady", () => {
+  it("creates a missing search index and rebuilds empty entries, then finds nothing to fix", async () => {
+    const org = newId();
+    await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId() }]);
+    // Written straight to the collection, as a seed or migration would: no search entry yet.
+    await asOrg(org, () => ProjectModel.create([{ code: "PRJ-S-1", name: "Findable kitchen", clientName: "C" }]));
 
-  it("is satisfied once the index exists, before it finishes building", async () => {
-    await mongoose.connection.createCollection("with_search_index");
-    await mongoose.connection.collection("with_search_index").createSearchIndex({ name: "search_entries", definition: SEARCH_INDEX_DEFINITION });
-    expect(await searchIndexMissing("with_search_index")).toBe(false);
+    expect(await ensureSearchReady()).toEqual(["search index created", "search entries rebuilt for 1 organisation(s)"]);
+    await new Promise((r) => setTimeout(r, 300)); // entries are written after commit, in the background
+    expect(await mongoose.connection.collection("search_entries").countDocuments({ title: "Findable kitchen" })).toBe(1);
+
+    // Every startup and cron run calls it: an unchanged index isn't updated (that would re-index everything).
+    expect(await ensureSearchReady()).toEqual([]);
   });
 });

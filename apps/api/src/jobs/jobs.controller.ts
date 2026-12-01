@@ -4,6 +4,7 @@ import { Public } from "../common/decorators";
 import { unauthenticated } from "../common/errors";
 import { env } from "../config/env";
 import { purgeOldAudio, scheduleDaily } from "../assistant/proactive";
+import { ensureSearchReady } from "../search/reindex";
 import { runDue } from "./jobs";
 
 const log = new Logger("Cron");
@@ -18,6 +19,8 @@ export class JobsController {
     const given = Buffer.from(header);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw unauthenticated();
     // Logged, not thrown: a failure here mustn't stop due jobs from running.
+    // Serverless has no long-lived startup, so the cron run repairs missing indexes and search too.
+    for (const fix of await ensureSearchReady().catch((e) => (logError(e), []))) log.log(fix);
     await scheduleDaily().catch(logError);
     await purgeOldAudio().catch(logError);
     return { ran: await runDue(100) };
