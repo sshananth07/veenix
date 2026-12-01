@@ -8,7 +8,7 @@ import { postMessage } from "./assistant.controller";
 import { documentParts, TEXT_CAP, xlsxText } from "./documents";
 import { runTurn } from "./turn";
 import { AssistantConversationModel, AssistantMessageModel } from "./models";
-import { newKey, putObject } from "../storage/storage";
+import { newKey, putObject, rememberUpload } from "../storage/storage";
 import { asOrg, newId } from "../../test/ctx";
 
 vi.mock("./llm", () => ({ createMessage: vi.fn() }));
@@ -20,6 +20,7 @@ const as = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: user });
 const stored = (ext: string, body: Buffer, type = "application/octet-stream") =>
   as(async () => {
     const key = newKey("attachments", ext);
+    await rememberUpload(key);
     await putObject(key, body, type);
     return key;
   });

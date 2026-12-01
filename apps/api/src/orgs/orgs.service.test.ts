@@ -4,7 +4,7 @@ import { OrgsService } from "./orgs.service";
 import { MembershipModel } from "./membership.model";
 import { runWithCtx, setUser } from "../common/context";
 import { asOrg, newId } from "../../test/ctx";
-import { ensureBucket, getObject, newKey, putObject } from "../storage/storage";
+import { ensureBucket, getObject, newKey, putObject, rememberUpload } from "../storage/storage";
 import { UserModel } from "../users/user.model";
 
 const svc = new OrgsService();
@@ -47,6 +47,7 @@ describe("OrgsService", () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
     const upload = (o = orgId) => inOrg(async () => {
       const key = newKey("avatars", ".png");
+      await rememberUpload(key);
       await putObject(key, png, "image/png");
       return { key, name: "me.png" };
     }, o);

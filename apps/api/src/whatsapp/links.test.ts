@@ -23,7 +23,7 @@ describe("WhatsApp phone linking", () => {
 
   it("a code works once and expires", async () => {
     const { code, waUrl } = await asAlice(() => startLink());
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^[2-9A-HJ-NP-Z]{8}$/); // ~10^12 values: any number may send LINK, so the code must be unguessable
     expect(waUrl).toBe(`https://wa.me/60300000000?text=LINK%20${code}`);
     expect(await redis.ttl(`walink:${code}`)).toBeLessThanOrEqual(600);
 
@@ -38,6 +38,12 @@ describe("WhatsApp phone linking", () => {
     expect(await confirmLink("60111111111", late.code)).toBe(false);
   });
 
+  it("a code typed in lower case still works", async () => {
+    const { code } = await asBob(() => startLink());
+    expect(await confirmLink("60177777777", code.toLowerCase())).toBe(true);
+    await asBob(() => unlink());
+  });
+
   it("a number already linked to another user is refused", async () => {
     const { code } = await asBob(() => startLink());
     expect(await confirmLink("60123456789", code)).toBe(false);
@@ -46,7 +52,7 @@ describe("WhatsApp phone linking", () => {
   });
 
   it("linking needs a signed-in session: the webhook alone can't create a link without a code", async () => {
-    for (const code of ["000000", "123456", "abc", ""]) expect(await confirmLink("60199999999", code)).toBe(false);
+    for (const code of ["000000", "123456", "ABCDEFGH", "abc", ""]) expect(await confirmLink("60199999999", code)).toBe(false);
     expect(await WhatsAppLinkModel.exists({ phone: "60199999999" })).toBeNull();
   });
 

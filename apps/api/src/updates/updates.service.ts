@@ -17,7 +17,8 @@ export class UpdatesService {
     return tx(async () => {
       const projectId = (await loadProject(input.projectId))._id; // 404 outside scope
       const photos = [];
-      for (const p of input.photos) photos.push(await claim(p, "photos"));
+      // From the assistant, the photos are ones already in the member's own chat (the tool passes nothing else).
+      for (const p of input.photos) photos.push(await claim(p, "photos", { reuse: !!source }));
       const [u] = await SiteUpdateModel.create([{
         projectId, kind: input.kind, text: input.text, photos: photos.map((p) => ({ path: p.path, name: p.name })),
         authorId: ctx().userId, messageId: source?.messageId ?? null,

@@ -9,6 +9,7 @@ import { CONTENT_TYPES, MAX_UPLOAD_BYTES, UPLOAD_RULES, type PresignInput, type 
 import { env } from "../config/env";
 import { ctx } from "../common/context";
 import { rule } from "../common/errors";
+import { redis } from "../common/redis";
 
 const s3 = new S3Client({
   endpoint: env.S3_ENDPOINT,
@@ -32,7 +33,16 @@ export async function presignUpload(input: PresignInput) {
   const contentType = CONTENT_TYPES[ext];
   // Content type and length are signed: the browser must PUT exactly this file.
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType, ContentLength: input.size }), { expiresIn: 300 });
+  await rememberUpload(key);
   return { key, url, contentType };
+}
+
+const uploaderKey = (key: string) => `upload:${key}`;
+const UPLOAD_CLAIM_S = 86_400; // a form can stay open a long while between choosing the file and saving
+
+/** Records that the current member asked for this upload; only they may claim it. */
+export async function rememberUpload(key: string) {
+  await redis.set(uploaderKey(key), String(ctx().userId), "EX", UPLOAD_CLAIM_S);
 }
 
 const startsWith = (b: Buffer, bytes: number[]) => bytes.every((v, i) => b[i] === v);
@@ -59,13 +69,19 @@ async function readStart(key: string): Promise<Buffer> {
   return Buffer.from(await r.Body!.transformToByteArray());
 }
 
-/** Accepts a file the browser uploaded, after checking it really belongs here and really is what its name says. */
-export async function claim(ref: { key: string; name: string }, purpose: UploadPurpose) {
+/**
+ * Accepts a file the browser uploaded, after checking it really belongs here and really is what its name says.
+ * The key must be one this member uploaded: stored keys are visible in DTOs, and attaching another record's key
+ * would let a member read it later, or delete it along with whatever they attached it to.
+ * `reuse` is only for keys the server already holds for this member, such as photos sent earlier in their chat.
+ */
+export async function claim(ref: { key: string; name: string }, purpose: UploadPurpose, opts: { reuse?: boolean } = {}) {
   const ext = extname(ref.key).toLowerCase();
   const prefix = `orgs/${ctx().orgId}/${purpose}/`;
   if (!ref.key.startsWith(prefix) || !/^[0-9a-f-]{36}$/.test(basename(ref.key, ext)) || !UPLOAD_RULES[purpose].exts.includes(ext)) {
     throw rule(UPLOAD_RULES[purpose].label);
   }
+  if (!opts.reuse && (await redis.get(uploaderKey(ref.key))) !== String(ctx().userId)) throw rule("The upload didn't finish. Try again.");
   const head = await s3.send(new HeadObjectCommand({ Bucket, Key: ref.key })).catch(() => null);
   if (!head) throw rule("The upload didn't finish. Try again.");
   const size = head.ContentLength ?? 0;

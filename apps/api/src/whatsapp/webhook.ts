@@ -92,7 +92,7 @@ export async function ingest(payload: unknown): Promise<void> {
       continue;
     }
 
-    const linkCode = m.type === "text" ? /^\s*link\s+(\d{6})\s*$/i.exec(m.text ?? "")?.[1] : undefined;
+    const linkCode = m.type === "text" ? /^\s*link\s+([a-z0-9]{8})\s*$/i.exec(m.text ?? "")?.[1] : undefined;
     if (linkCode) {
       if (!(await redis.set(`wa:seen:${m.id}`, "1", "EX", 7 * DAY_S, "NX"))) continue; // redelivered
       const linked = await confirmLink(phone, linkCode);

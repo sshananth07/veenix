@@ -10,16 +10,21 @@ import { normalizePhone } from "./phone";
 
 const CODE_TTL_S = 600;
 const codeKey = (code: string) => `walink:${code}`;
+// Any WhatsApp number may send "LINK <code>", so the code is the whole secret: 32^8 ≈ 10^12 values keeps guessing
+// from many numbers hopeless. No 0/O or 1/I, so it can be read off the screen and typed on a phone.
+const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const LINK_CODE =/^[2-9A-HJ-NP-Z]{8}$/;
+const newCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 
 /**
- * A 6-digit code for the signed-in member, sent from their phone as "LINK <code>".
+ * An 8-character code for the signed-in member, sent from their phone as "LINK <code>".
  * Sign-in requires MFA, so a valid code proves an MFA-verified session asked for this link.
  */
 export async function startLink(): Promise<{ code: string; waUrl: string }> {
   if (!env.WHATSAPP_NUMBER) throw new AppError("UNAVAILABLE", "WhatsApp isn't set up for Veenix yet.", 503);
   const { userId, orgId } = ctx();
   for (;;) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const code = newCode();
     if (await redis.set(codeKey(code), JSON.stringify({ userId, orgId }), "EX", CODE_TTL_S, "NX")) {
       return { code, waUrl: `https://wa.me/${env.WHATSAPP_NUMBER}?text=LINK%20${code}` };
     }
@@ -27,9 +32,10 @@ export async function startLink(): Promise<{ code: string; waUrl: string }> {
 }
 
 /** Called by the webhook for "LINK <code>". Single use. False when the code is wrong or expired, or the number belongs to someone else. */
-export async function confirmLink(rawPhone: string, code: string): Promise<boolean> {
+export async function confirmLink(rawPhone: string, typed: string): Promise<boolean> {
   const phone = normalizePhone(rawPhone);
-  const stored = phone && /^\d{6}$/.test(code) ? await redis.getdel(codeKey(code)) : null;
+  const code = typed.toUpperCase(); // typed on a phone, maybe in lower case
+  const stored = phone && LINK_CODE.test(code) ? await redis.getdel(codeKey(code)) : null;
   if (!phone || !stored) return false;
   const { userId, orgId } = JSON.parse(stored) as { userId: string; orgId: string };
   const taken = await WhatsAppLinkModel.exists({ phone, userId: { $ne: userId } });
