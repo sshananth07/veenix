@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Types } from "mongoose";
 import "./tools.project";
 import "./tools.procurement";
-import { undoToolCall } from "./pending";
+import { approve, undoToolCall } from "./pending";
 import { executeTool } from "./tools";
-import { AssistantToolCallModel } from "./models";
+import { AssistantToolCallModel, PendingActionModel } from "./models";
 import { ProjectModel } from "../projects/project.model";
 import { RfqModel } from "../procurement/rfq.model";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
@@ -47,16 +47,18 @@ describe("record_vendor_quote", () => {
     expect((await loadQuote(q)).receivedAt).toBeInstanceOf(Date);
   });
 
-  it("a second figure from the same vendor becomes a revision, keeping the first in history", async () => {
+  it("a second figure from the same vendor waits for a tap (no undo), then becomes a revision, keeping the first in history", async () => {
     const { quoteIds: [q] } = await seedPackage(["Ali"]);
     await asOwner(() => executeTool(tc(), quote(q, 500_000)));
-    const use = quote(q, 450_000);
-    const r = await asOwner(() => executeTool(tc(), use));
-    expect(r.content).toContain("revised");
+    const r = await asOwner(() => executeTool(tc(), quote(q, 450_000)));
+    expect(r.content).toContain("Shown to the user for approval. Not applied.");
+    expect((await loadQuote(q)).quotedPrice).toBe(500_000);
+    const held = (await asOwner(() => PendingActionModel.findOne({ toolName: "held:record_vendor_quote" }).lean()))!;
+    expect(held.card).toMatchObject({ title: "Record a revised vendor quote", lines: expect.arrayContaining([{ label: "Price", value: "RM 4,500.00" }]) });
+    expect((await asOwner(() => approve(held._id))).result.done).toContain("revised");
     const saved = await loadQuote(q);
     expect(saved.quotedPrice).toBe(450_000);
     expect(saved.revisions.map((v) => v.quotedPrice)).toEqual([500_000]);
-    expect((await asOwner(() => AssistantToolCallModel.findOne({ toolUseId: use.id }).lean()))!.undo).toBeNull(); // no undo for a revision
   });
 
   it("refuses once the package is awarded", async () => {

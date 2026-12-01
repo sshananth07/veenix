@@ -65,6 +65,10 @@ defineTool({
     const { activityId } = await leads.addActivity(lead._id, { note, author: me?.name || "VeenBot" });
     return { content: `Added a note to ${lead.name} (${lead.code}).`, undo: { leadId, activityId } };
   },
+  describe: async ({ leadId, note }) => {
+    const lead = await LeadModel.findById(leadId).select("name code").lean();
+    return { title: "Add a lead note", lines: [{ label: "Lead", value: lead ? `${lead.name} (${lead.code})` : "A lead you can't see" }, { label: "Note", value: note }] };
+  },
   undo: async (data) => {
     const { leadId, activityId } = data as { leadId: string; activityId: string };
     if (!(await leads.removeActivity(new Types.ObjectId(leadId), new Types.ObjectId(activityId)))) throw rule("This has changed since. Open it in Veenix.");

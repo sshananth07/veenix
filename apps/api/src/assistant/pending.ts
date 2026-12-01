@@ -5,9 +5,9 @@ import { ctx } from "../common/context";
 import { forbidden, notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
 import { changed } from "../live/live";
-import { AssistantToolCallModel, PendingActionModel } from "./models";
+import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel, PendingActionModel } from "./models";
 import { addConversationNote } from "./turn";
-import { defineTool, getTool, type ToolContext, type ToolResult } from "./tools";
+import { defineTool, getTool, setHold, type ToolContext, type ToolDef, type ToolResult } from "./tools";
 import { refsFromCall, refsFromResult, touch } from "./working-set";
 
 export type Card = {
@@ -41,7 +41,7 @@ interface ApprovalAction<I> {
   input: z.ZodType<I>;
   /** What the model may fill in, when narrower than input. The fields it leaves out come from their defaults and the card. */
   proposal?: z.ZodType;
-  permission: Permission;
+  permission: Permission | null; // null = any member (a held complete_task)
   deferred?: boolean;
   /** Builds the card from current data. Runs at proposal and again at approval. */
   validate(input: I): Promise<Card>;
@@ -83,6 +83,37 @@ export async function propose(c: ToolContext, name: string, input: unknown): Pro
   return { content: `Shown to the user for approval. Not applied.${missing}`, display: { type: "card", actionId: String(p._id) } };
 }
 
+// ---- "apply" calls held for a tap (tools.ts decides when) ----
+
+const HELD = "held:";
+const cardOf = async (tool: ToolDef<unknown>, input: unknown): Promise<Card> => ({ ...(await tool.describe!(input)), changes: [], missing: [] });
+
+setHold(async (c, tool, input, why) => {
+  const [p] = await PendingActionModel.create([{
+    userId: ctx().userId, conversationId: c.conversationId, messageId: c.messageId, toolName: HELD + tool.name, input,
+    card: await cardOf(tool, input), expiresAt: new Date(Date.now() + DAY),
+  }]);
+  return { content: `Shown to the user for approval. Not applied. ${why} Tell them it's waiting for their tap.`, display: { type: "card", actionId: String(p._id) } };
+});
+
+/** The approval action for a held call: the tool's own card and run, in the chat turn that asked for it. */
+function heldAction(p: { toolName: string; conversationId: Types.ObjectId; messageId: Types.ObjectId }): ApprovalAction<unknown> | undefined {
+  const tool = p.toolName.startsWith(HELD) ? getTool(p.toolName.slice(HELD.length)) : undefined;
+  if (tool?.level !== "apply") return undefined;
+  return {
+    name: tool.name, description: tool.description, input: tool.input, permission: tool.permission,
+    validate: (input) => cardOf(tool, input),
+    apply: async (input) => {
+      const [m, conversation] = await Promise.all([
+        AssistantMessageModel.findById(p.messageId).select("attachments").lean(),
+        AssistantConversationModel.findById(p.conversationId).select("channel").lean(),
+      ]);
+      const c: ToolContext = { conversationId: p.conversationId, messageId: p.messageId, attachments: m?.attachments ?? [], channel: conversation?.channel as ToolContext["channel"] };
+      return { done: (await tool.run(input, c)).content };
+    },
+  };
+}
+
 const tell = (conversationId: Types.ObjectId, note: string) => {
   changed({ kind: "assistant", userId: String(ctx().userId) });
   return addConversationNote(conversationId, note);
@@ -97,9 +128,9 @@ export async function approve(actionId: Types.ObjectId, edits: Record<string, un
     if (!p.userId.equals(c.userId!)) throw forbidden("Only the person who asked can approve this");
     if (p.status !== "pending") throw rule("This was already handled");
     if (p.expiresAt < new Date()) throw rule("This expired. Ask the assistant again.");
-    const a = actions.get(p.toolName);
+    const a = actions.get(p.toolName) ?? heldAction(p);
     if (!a) throw rule("This action is no longer available");
-    if (!can(c.role as Role, a.permission)) throw forbidden();
+    if (a.permission && !can(c.role as Role, a.permission)) throw forbidden();
     const parsed = a.input.safeParse(withEdits(p.input, p.card as Card, edits));
     if (!parsed.success) throw rule(parsed.error.issues[0]?.message ?? "Check the details");
     const card = await a.validate(parsed.data);

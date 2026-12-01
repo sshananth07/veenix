@@ -14,7 +14,7 @@ import { BomService } from "../projects/bom.service";
 import { loadProject, loadProjectBy } from "../projects/project.model";
 import { VendorModel } from "../vendors/vendor.model";
 import { defineApprovalAction, type Card } from "./pending";
-import { defineTool } from "./tools";
+import { cardLine, defineTool } from "./tools";
 
 const procurement = new ProcurementService();
 const bom = new BomService();
@@ -37,9 +37,9 @@ defineTool({
   level: "apply",
   run: async ({ quoteId, quotedPriceSen, leadTimeDays, warrantyMonths, notes }) => {
     const qid = new Types.ObjectId(quoteId);
-    const rfq = await RfqModel.findOne({ "quotes._id": qid }).lean();
-    const row = rfq?.quotes.find((q) => q._id.equals(qid));
-    if (!rfq || !row) throw notFound("Quote");
+    const found = await quoteRow(quoteId);
+    if (!found) throw notFound("Quote");
+    const { rfq, row } = found;
     // Unstated lead time and warranty are 0, the existing "not given" default.
     const body = quoteInput.parse({ quotedPrice: quotedPriceSen, leadTimeDays: leadTimeDays ?? 0, warrantyMonths: warrantyMonths ?? 0, notes });
     const vendor = (await VendorModel.findById(row.vendorId).select("name").lean())?.name ?? "the vendor";
@@ -63,7 +63,26 @@ defineTool({
     const { quoteId, expected } = data as { quoteId: string; expected: { receivedAt: string; quotedPrice: number; leadTimeDays: number; warrantyMonths: number; notes: string | null; attachmentPath: string | null } };
     await procurement.clearReceivedQuote(new Types.ObjectId(quoteId), { ...expected, receivedAt: new Date(expected.receivedAt) });
   },
+  // A revision can't be undone, so it waits for a tap.
+  needsApproval: async ({ quoteId }) => !!(await quoteRow(quoteId))?.row.receivedAt,
+  describe: async ({ quoteId, quotedPriceSen, leadTimeDays, warrantyMonths, notes }) => {
+    const found = await quoteRow(quoteId);
+    const vendor = found ? ((await VendorModel.findById(found.row.vendorId).select("name").lean())?.name ?? "The vendor") : "A quote you can't see";
+    return {
+      title: found?.row.receivedAt ? "Record a revised vendor quote" : "Record a vendor quote",
+      lines: [
+        { label: "Vendor", value: vendor }, { label: "Price", value: formatMoney2(quotedPriceSen) },
+        ...cardLine("Lead time", leadTimeDays ? `${leadTimeDays} days` : null), ...cardLine("Warranty", warrantyMonths ? `${warrantyMonths} months` : null), ...cardLine("Notes", notes),
+      ],
+    };
+  },
 });
+
+async function quoteRow(quoteId: string) {
+  const rfq = await RfqModel.findOne({ "quotes._id": quoteId }).lean();
+  const row = rfq?.quotes.find((q) => q._id.equals(quoteId));
+  return rfq && row ? { rfq, row } : null;
+}
 
 // ---- Budget lines ----
 

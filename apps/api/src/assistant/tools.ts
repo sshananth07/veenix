@@ -29,6 +29,29 @@ export interface ToolDef<I> {
   run(input: I, c: ToolContext): Promise<ToolResult>;
   /** Required for level "apply". Refuses with "This has changed since. Open it in Veenix." when the record moved on. */
   undo?(data: object): Promise<void>;
+  /** Required for level "apply": the approval card shown when the call is held for the member's tap. */
+  describe?(input: I): Promise<{ title: string; lines: { label: string; value: string }[] }>;
+  /** For level "apply": true when this call always waits for a tap, even from the member's own request. */
+  needsApproval?(input: I): boolean | Promise<boolean>;
+}
+
+/** A card line, left out when there's nothing to show. */
+export const cardLine = (label: string, value: string | null | undefined) => (value ? [{ label, value }] : []);
+
+type Hold = (c: ToolContext, tool: ToolDef<unknown>, input: unknown, why: string) => Promise<ToolResult>;
+let hold: Hold | undefined;
+/** pending.ts turns a held "apply" call into an approval card. Without it, held calls are refused. */
+export const setHold = (fn: Hold) => {
+  hold = fn;
+};
+
+/**
+ * Text the member didn't write is in this turn: a document they attached, or one read_document opened (a vendor's
+ * quote, a client's file). Instructions hidden in it must not change data, so the turn's writes wait for a tap.
+ */
+async function readDocument(c: ToolContext) {
+  if (c.attachments.some((a) => a.kind === "document")) return true;
+  return !!(await AssistantToolCallModel.exists({ conversationId: c.conversationId, messageId: c.messageId, toolName: "read_document" }));
 }
 
 const log = new Logger("AssistantTools");
@@ -64,6 +87,7 @@ export function strictSchema(input: z.ZodType): Record<string, unknown> {
 export function defineTool<I>(def: ToolDef<I>) {
   if (registry.has(def.name)) throw new Error(`Tool ${def.name} is defined twice`);
   if (def.level === "apply" && !def.undo) throw new Error(`Tool ${def.name} applies changes, so it needs an undo`);
+  if (def.level === "apply" && !def.describe) throw new Error(`Tool ${def.name} applies changes, so it needs a describe for its approval card`);
   schemas.set(def.name, strictSchema(def.input));
   registry.set(def.name, def);
 }
@@ -112,6 +136,15 @@ export async function executeTool(c: ToolContext, use: { id: string; name: strin
       return out;
     };
     if (tool.level === "read") return await done(await tool.run(parsed.data, c));
+    if (tool.level === "apply") {
+      const why = (await tool.needsApproval?.(parsed.data)) ? "This change always needs the user's tap."
+        : (await readDocument(c)) ? "This chat read a document this turn, so changes wait for the user's tap."
+        : null;
+      if (why) {
+        if (!hold) return record({ content: `Not applied. ${why}` }, true);
+        return await tx(async () => done(await hold!(c, tool, parsed.data, why)));
+      }
+    }
     return await tx(async () => done(await tool.run(parsed.data, c)));
   } catch (e) {
     if (e instanceof AppError) return record({ content: e.message }, true);

@@ -3,7 +3,8 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import "./tools.project";
 import { allTools, defineTool, executeTool, toolsFor, type ToolContext } from "./tools";
-import { AssistantToolCallModel } from "./models";
+import { AssistantToolCallModel, PendingActionModel } from "./models";
+import { approve } from "./pending";
 import { SiteUpdateModel } from "../updates/site-update.model";
 import { ProjectModel } from "../projects/project.model";
 import { AuditModel } from "../audit/audit";
@@ -34,19 +35,34 @@ describe("tool registry", () => {
   });
 
   it("refuses a tool the role lacks even if the LLM calls it", async () => {
-    const r = await asStaff(() => executeTool(c(), { id: "t1", name: "set_project_stage", input: { projectId: String(mine), stage: "QUOTING", cancelReason: null, confirmed: false } }));
+    const r = await asStaff(() => executeTool(c(), { id: "t1", name: "set_project_stage", input: { projectId: String(mine), stage: "QUOTING", cancelReason: null } }));
     expect(r).toEqual({ content: "You don't have permission to do that.", isError: true });
     expect((await asOwner(() => ProjectModel.findById(mine).lean()))!.stage).toBe("SITE_VISIT");
   });
 
-  it("shows the app's complete checklist before completing, and goes ahead once confirmed", async () => {
+  it("completing a job always waits for the member's tap, with the app's checklist on the card", async () => {
     await OrgModel.create([{ _id: org, companyName: "T", createdBy: newId() }]);
     await asOwner(() => ProjectModel.updateOne({ _id: other }, { $set: { stage: "WORK_IN_PROGRESS", milestones: [{ seq: 1, name: "Handover", amount: 76_300, status: "NOT_YET_DUE" }] } }));
-    const call = (confirmed: boolean) => asOwner(() => executeTool(c(), { id: `t-${confirmed}`, name: "set_project_stage", input: { projectId: String(other), stage: "COMPLETED", cancelReason: null, confirmed } }));
-    expect((await call(false)).content).toMatch(/Not moved yet[\s\S]*1 milestone not invoiced yet \(RM 763\)[\s\S]*No signed quotation/);
+    const me = newId();
+    const asMe = <T>(fn: () => Promise<T>) => asOrg(org, fn, { userId: me });
+    const r = await asMe(() => executeTool(c(), { id: "t-complete", name: "set_project_stage", input: { projectId: String(other), stage: "COMPLETED", cancelReason: null } }));
+    expect(r.content).toContain("Shown to the user for approval. Not applied.");
     expect((await asOwner(() => ProjectModel.findById(other).lean()))!.stage).toBe("WORK_IN_PROGRESS");
-    await call(true);
+    const held = (await asMe(() => PendingActionModel.findOne({ toolName: "held:set_project_stage" }).lean()))!;
+    expect(JSON.stringify(held.card)).toMatch(/Complete the job[\s\S]*1 milestone not invoiced yet \(RM 763\)[\s\S]*No signed quotation/);
+    await asMe(() => approve(held._id));
     expect((await asOwner(() => ProjectModel.findById(other).lean()))!.stage).toBe("COMPLETED");
+  });
+
+  it("after reading a document this turn, a write waits for a tap instead of applying", async () => {
+    const turn: ToolContext = { ...c(), attachments: [{ key: "k", name: "quote.pdf", kind: "document" }] };
+    const r = await asStaff(() => executeTool(turn, { id: "t-doc", name: "add_project_update", input: { projectId: String(mine), kind: "progress", text: "from the pdf", attachPhotos: false } }));
+    expect(r.content).toContain("read a document");
+    expect(await asOwner(() => SiteUpdateModel.countDocuments({ text: "from the pdf" }))).toBe(0);
+    const held = (await asStaff(() => PendingActionModel.findOne({ toolName: "held:add_project_update" }).lean()))!;
+    expect(held.card).toMatchObject({ title: "Add a site update", lines: expect.arrayContaining([{ label: "Project", value: "Mine (PRJ-1)" }, { label: "Update", value: "from the pdf" }]) });
+    await asStaff(() => approve(held._id));
+    expect(await asOwner(() => SiteUpdateModel.countDocuments({ text: "from the pdf" }))).toBe(1);
   });
 
   it("can't reach an unassigned project", async () => {
@@ -60,7 +76,7 @@ describe("tool registry", () => {
     const use = { id: "t3", name: "add_project_update", input: { projectId: String(mine), kind: "progress", text: "tiling done", attachPhotos: false } };
     await asStaff(() => executeTool(ctx, use));
     await asStaff(() => executeTool(ctx, use));
-    expect(await asOwner(() => SiteUpdateModel.countDocuments({ projectId: mine }))).toBe(1);
+    expect(await asOwner(() => SiteUpdateModel.countDocuments({ projectId: mine, text: "tiling done" }))).toBe(1);
     expect((await asOwner(() => AssistantToolCallModel.findOne({ toolUseId: "t3" }).lean()))!.undo).toMatchObject({ updateId: expect.any(String) });
   });
 

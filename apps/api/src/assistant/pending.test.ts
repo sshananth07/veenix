@@ -131,7 +131,7 @@ describe("approval and undo", () => {
     await expect(asOwner(() => undoToolCall(addCall._id))).rejects.toThrow("already undone");
     await expect(asOther(() => undoToolCall(addCall._id))).rejects.toThrow("not found");
 
-    const stage = { id: callId(), name: "set_project_stage", input: { projectId: String(project), stage: "QUOTING", cancelReason: null, confirmed: false } };
+    const stage = { id: callId(), name: "set_project_stage", input: { projectId: String(project), stage: "QUOTING", cancelReason: null } };
     await asOwner(() => executeTool(tc(), stage));
     const stageCall = (await asOwner(() => AssistantToolCallModel.findOne({ toolUseId: stage.id }).lean()))!;
     const doc = await asOwner(() => ProjectModel.findById(project));

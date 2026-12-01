@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { z } from "zod";
-import { ASSIGNABLE_ROLES, getPackages, MY_TZ, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, stageChecklist, taskInput, taskPatchInput, type ProjectStage } from "@veenix/shared";
+import { ASSIGNABLE_ROLES, getPackages, MY_TZ, PROJECT_STAGE_LABEL, PROJECT_STAGES, SITE_UPDATE_KINDS, siteUpdateInput, stageChecklist, taskInput, taskPatchInput, type ProjectStage } from "@veenix/shared";
 import { audit } from "../audit/audit";
 import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
@@ -12,9 +12,19 @@ import { search } from "../search/search";
 import { TaskModel } from "../tasks/task.model";
 import { taskScope, TasksService } from "../tasks/tasks.service";
 import { UpdatesService } from "../updates/updates.service";
-import { defineTool } from "./tools";
+import { LeadModel } from "../leads/lead.model";
+import { cardLine, defineTool } from "./tools";
 
 const projects = new ProjectsService();
+
+// For approval cards: names, not ids.
+const projectName = async (projectId: string | null) => {
+  if (!projectId) return null;
+  const p = await loadProject(projectId).catch(() => null);
+  return p ? `${p.name} (${p.code})` : "A project you can't see";
+};
+const memberName = async (userId: string | null) => (userId ? ((await UserModel.findById(userId).select("name").lean())?.name ?? "Unknown member") : null);
+const taskTitle = async (taskId: string) => (await TaskModel.findOne({ _id: taskId, ...taskScope() }).select("title").lean())?.title ?? "A task you can't see";
 const updates = new UpdatesService();
 const tasks = new TasksService();
 
@@ -84,6 +94,10 @@ defineTool({
     const { id: updateId } = await updates.add(siteUpdateInput.parse({ projectId, kind, text, photos }), { messageId: c.messageId });
     return { content: `Added a ${kind.replace("_", " ")} update${photos.length ? ` with ${photos.length} photo(s)` : ""}.`, undo: { updateId } };
   },
+  describe: async ({ projectId, kind, text, attachPhotos }) => ({
+    title: "Add a site update",
+    lines: [...cardLine("Project", await projectName(projectId)), ...cardLine("Kind", kind.replace("_", " ")), ...cardLine("Update", text), ...cardLine("Photos", attachPhotos ? "The photos sent with this message" : null)],
+  }),
   undo: async (data) => updates.remove(new Types.ObjectId((data as { updateId: string }).updateId)),
 });
 
@@ -119,6 +133,13 @@ defineTool({
     const { id: taskId } = await tasks.create(taskInput.parse({ ...rest, assigneeId: assignee, dueAt: at }), { messageId: c.messageId });
     return { content: `Created the task "${rest.title}"${at ? `, due ${when(at)}` : ""}.`, undo: { taskId } };
   },
+  describe: async ({ title, assigneeId, due: d, projectId, leadId }) => ({
+    title: "Create a task",
+    lines: [
+      ...cardLine("Task", title), ...cardLine("For", await memberName(assigneeId)), ...cardLine("Due", d ? when(dueAt(d)) : null),
+      ...cardLine("Project", await projectName(projectId)), ...cardLine("Lead", leadId ? ((await LeadModel.findById(leadId).select("name").lean())?.name ?? "A lead you can't see") : null),
+    ],
+  }),
   undo: async (data) => {
     const taskId = new Types.ObjectId((data as { taskId: string }).taskId);
     if (await TaskModel.exists({ _id: taskId, status: "done" })) throw rule("This has changed since. Open it in Veenix.");
@@ -146,6 +167,10 @@ defineTool({
     const said = patch.dueAt ? `Moved "${patch.title ?? t.title}" to ${when(new Date(patch.dueAt))}.` : `Updated "${patch.title ?? t.title}".`;
     return { content: said, undo: { taskId, before: fieldsOf(t, keys), after: patch } };
   },
+  describe: async ({ taskId, title, due: d, assigneeId }) => ({
+    title: "Change a task",
+    lines: [...cardLine("Task", await taskTitle(taskId)), ...cardLine("New title", title), ...cardLine("Due", d ? when(dueAt(d)) : null), ...cardLine("For", await memberName(assigneeId))],
+  }),
   undo: async (data) => {
     const { taskId, before, after } = data as { taskId: string; before: TaskFields; after: TaskFields };
     const now = await TaskModel.findById(taskId).lean();
@@ -167,6 +192,7 @@ defineTool({
     await tasks.complete(t._id);
     return { content: `Marked "${t.title}" done.`, undo: { taskId, stage: t.startedAt ? "in_progress" : "todo" } };
   },
+  describe: async ({ taskId }) => ({ title: "Mark a task done", lines: cardLine("Task", await taskTitle(taskId)) }),
   undo: async (data) => {
     const { taskId, stage } = data as { taskId: string; stage: "todo" | "in_progress" };
     if (!(await TaskModel.exists({ _id: taskId, status: "done" }))) throw rule("This has changed since. Open it in Veenix.");
@@ -177,20 +203,27 @@ defineTool({
 defineTool({
   name: "set_project_stage",
   description:
-    "Move a project to another stage. Cancelling needs a reason. Completing or cancelling first returns a checklist of open money and paperwork: tell the user, and only if they still want to, call again with confirmed: true.",
-  input: z.strictObject({ projectId: id, stage: z.enum(PROJECT_STAGES), cancelReason: z.string().trim().min(1).max(500).nullable(), confirmed: z.boolean() }),
+    "Move a project to another stage. Cancelling needs a reason. Completing or cancelling shows the user an approval card with the app's checklist of open money and paperwork; nothing moves until they tap it.",
+  input: z.strictObject({ projectId: id, stage: z.enum(PROJECT_STAGES), cancelReason: z.string().trim().min(1).max(500).nullable() }),
   permission: "project:write",
   level: "apply",
-  run: async ({ projectId, stage, cancelReason, confirmed }) => {
-    const pid = new Types.ObjectId(projectId);
-    if ((stage === "COMPLETED" || stage === "CANCELLED") && !confirmed) {
-      // The same checklist the app shows: warnings, not a block.
-      const check = stageChecklist(await projects.detail(pid), stage);
-      if (check.items.length > 0)
-        return { content: `Not moved yet. Before ${stage === "COMPLETED" ? "completing" : "cancelling"} this job, check with the user:\n${check.items.map((i) => `- ${i.text}`).join("\n")}\nIf they still want to go ahead, call again with confirmed: true.` };
-    }
-    const { previous } = await projects.setStage(pid, stage, cancelReason);
+  // Ending a job is the member's call, made on the card, never the model's.
+  needsApproval: ({ stage }) => stage === "COMPLETED" || stage === "CANCELLED",
+  run: async ({ projectId, stage, cancelReason }) => {
+    const { previous } = await projects.setStage(new Types.ObjectId(projectId), stage, cancelReason);
     return { content: `Moved the project from ${previous.stage} to ${stage}.`, undo: { projectId, stage, previous } };
+  },
+  describe: async ({ projectId, stage, cancelReason }) => {
+    const ending = stage === "COMPLETED" || stage === "CANCELLED";
+    // The same checklist the app shows: warnings, not a block.
+    const check = ending ? stageChecklist(await projects.detail(new Types.ObjectId(projectId)), stage).items : [];
+    return {
+      title: stage === "CANCELLED" ? "Cancel the job" : stage === "COMPLETED" ? "Complete the job" : "Change the stage",
+      lines: [
+        ...cardLine("Project", await projectName(projectId)), ...cardLine("Move to", PROJECT_STAGE_LABEL[stage]), ...cardLine("Reason", cancelReason),
+        ...check.map((i) => ({ label: "Check first", value: i.text })),
+      ],
+    };
   },
   undo: async (data) => {
     const d = data as { projectId: string; stage: ProjectStage; previous: { stage: ProjectStage; cancelReason: string | null; stageEnteredAt: Date } };
