@@ -7,6 +7,7 @@ import { runWithCtx, setUser } from "../common/context";
 import { asOrg, newId } from "../../test/ctx";
 import { ensureBucket, getObject, newKey, putObject, rememberUpload } from "../storage/storage";
 import { UserModel } from "../users/user.model";
+import { env } from "../config/env";
 
 const svc = new OrgsService();
 const asUser = <T>(user: { id: ReturnType<typeof newId>; email: string }, fn: () => Promise<T>) =>
@@ -27,6 +28,29 @@ describe("OrgsService", () => {
     const me = await asUser(user, () => svc.me());
     expect(me.memberships.map((m) => m.companyName)).toEqual(["Open Sdn Bhd"]);
     expect(me.inactiveOrgs.map((o) => o.companyName).sort()).toEqual(["Closing Sdn Bhd", "Paused Sdn Bhd"]);
+  });
+
+  it("invite-only: nobody creates a firm in the app, the superadmin included", async () => {
+    const mode = env.SIGNUP_MODE;
+    env.SIGNUP_MODE = "invite_only";
+    try {
+      await expect(runWithCtx(undefined as never, async () => {
+        setUser({ id: newId(), email: "op@x.my", name: "", platformRole: "superadmin" });
+        return svc.create({ companyName: "Not Here" });
+      })).rejects.toThrow("New organizations are created by the platform administrator");
+    } finally {
+      env.SIGNUP_MODE = mode;
+    }
+  });
+
+  it("an invitation to a suspended firm can't be accepted", async () => {
+    const owner2 = { id: newId(), email: "own2@x.my" };
+    const orgId = new Types.ObjectId((await asUser(owner2, () => svc.create({ companyName: "Paused Inv" }))).orgId);
+    const { link } = await asUser(owner2, () => asOrg(orgId, () => svc.invite({ email: "late@x.my", role: "admin" }), { userId: owner2.id, role: "owner" }));
+    await OrgModel.updateOne({ _id: orgId }, { $set: { status: "suspended" } });
+    const late = { id: newId(), email: "late@x.my" };
+    await expect(asUser(late, () => svc.acceptInvitation(link!.split("/").pop()!))).rejects.toMatchObject({ code: "ORG_INACTIVE" });
+    expect(await MembershipModel.exists({ orgId, userId: late.id })).toBeNull();
   });
 
   it("makes the creator the owner", async () => {

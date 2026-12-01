@@ -197,6 +197,12 @@ export interface MeDto {
   /** Organizations the user still belongs to that are suspended or being deleted. */
   inactiveOrgs: { orgId: Id; companyName: string }[];
 }
+/** A firm as the platform operator sees it. State and setup progress are derived on read. */
+export interface PlatformFirmDto {
+  id: Id; companyName: string; state: "invited" | "active" | "suspended" | "deleting"; members: number;
+  lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
+  setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
+}
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }
 export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: Date; createdAt: Date }
 
