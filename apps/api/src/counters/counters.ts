@@ -6,7 +6,7 @@ import { ctx } from "../common/context";
 const counterSchema = new Schema({ _id: { type: String, required: true }, seq: { type: Number, required: true } }, { collection: "counters", versionKey: false });
 export const CounterModel = model("Counter", counterSchema);
 
-const YEARLY = { L: true, PRJ: true, QT: true, INV: true, CN: true, RFQ: false, PO: false, VO: false } as const;
+const YEARLY = { L: true, PRJ: true, QT: true, INV: true, CN: true, RFQ: false, PO: false, VO: false, TKT: false } as const;
 export type CodeKind = keyof typeof YEARLY;
 
 /** L-2026-0001, PRJ-2026-0001, QT-2026-0001, INV-2026-0001, CN-2026-0001, RFQ-0001, PO-0001, VO-0001: per organization, atomic. */

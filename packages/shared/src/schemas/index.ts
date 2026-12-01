@@ -10,3 +10,4 @@ export * from "./files";
 export * from "./org";
 export * from "./assistant";
 export * from "./platform";
+export * from "./tickets";

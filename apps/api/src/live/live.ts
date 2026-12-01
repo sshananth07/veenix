@@ -10,7 +10,7 @@ import { redis } from "../common/redis";
 import { afterCommit } from "../common/tx";
 
 /** An event with a userId (the assistant's replies) reaches only that user, whatever their role. */
-export type LiveEvent = { kind: "project" | "lead" | "vendor" | "org" | "assistant"; id?: string; projectId?: string; userId?: string };
+export type LiveEvent = { kind: "project" | "lead" | "vendor" | "org" | "assistant" | "ticket"; id?: string; projectId?: string; userId?: string };
 type Scope = "all" | string[];
 
 /** Tells open screens something changed. Ids only; screens refetch through the normal, permission-checked API. */

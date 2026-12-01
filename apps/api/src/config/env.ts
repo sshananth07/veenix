@@ -27,6 +27,7 @@ const schema = z.object({
   MAIL_FROM: z.string().min(3),
   /** Who runs this Veenix install: told when WhatsApp or OpenAI stop serving it. Comma-separated; empty means log only. */
   OPS_ALERT_EMAIL: z.string().default(""),
+  APP_VERSION: z.string().default("dev"), // recorded on support tickets; set to the release or commit when deploying
   // The assistant. Optional so the API boots without it; the assistant then replies that it is off.
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default("gpt-6.1-sol"),

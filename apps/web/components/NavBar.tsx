@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CircleUserRound, FolderKanban, Home, ListChecks, LogOut, Settings, ShieldCheck, Truck, Users } from "lucide-react";
+import { BarChart3, CircleUserRound, FolderKanban, Home, LifeBuoy, ListChecks, LogOut, Settings, ShieldCheck, Truck, Users } from "lucide-react";
 import { can, type MeDto, type Permission, type Role } from "@veenix/shared";
 import { Avatar } from "@/components/ui/avatar";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -37,7 +37,7 @@ export function NavBar({
   platform: boolean;
 }) {
   const pathname = usePathname();
-  const links = [...LINKS.filter((l) => !l.needs || can(role, l.needs)), ...(platform ? [{ href: "/platform", label: "Platform", icon: ShieldCheck }] : [])];
+  const links = LINKS.filter((l) => !l.needs || can(role, l.needs));
   return (
     <header className="border-b bg-card">
       {/* Measured against the page container: labels need ~86rem; below that the links go icon-only rather than scroll out of sight. */}
@@ -75,6 +75,14 @@ export function NavBar({
         </nav>
         <div className="ml-auto flex items-center gap-4">
           <GlobalSearch />
+          <Link
+            href={`/support?from=${encodeURIComponent(pathname)}`}
+            aria-label="Help: report a problem"
+            title="Help: report a problem"
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <LifeBuoy className="h-5 w-5" />
+          </Link>
           <AssistantToggle />
           {orgs.length > 1 && <OrgSwitcher orgs={orgs} currentOrgId={currentOrgId} />}
           <DropdownMenu>
@@ -98,6 +106,14 @@ export function NavBar({
                   Profile
                 </Link>
               </DropdownMenuItem>
+              {platform && (
+                <DropdownMenuItem asChild>
+                  <Link href="/platform">
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    Platform
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 onSelect={async () => {
                   await authClient.signOut();

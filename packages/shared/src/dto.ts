@@ -203,6 +203,13 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+export type TicketStatus = "open" | "waiting" | "resolved";
+export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; createdAt: Date; lastMessageAt: Date }
+export interface TicketDto extends TicketSummaryDto {
+  raisedByName: string;
+  context: { page: string; appVersion: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };
+  messages: { side: "firm" | "platform"; authorName: string; body: string; at: Date }[];
+}
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }
 export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: Date; createdAt: Date }
 
