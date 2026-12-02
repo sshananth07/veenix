@@ -27,6 +27,7 @@ import { TicketsController } from "./tickets/tickets.controller";
 import { TicketsService } from "./tickets/tickets.service";
 import { FirmsService } from "./platform/firms.service";
 import { UsageController } from "./platform/usage.controller";
+import { PlatformHealthController } from "./platform/health.controller";
 import { UsageService } from "./platform/usage.service";
 import { UploadsController } from "./storage/uploads.controller";
 import { JobsController } from "./jobs/jobs.controller";
@@ -69,7 +70,7 @@ import { ConceptsService } from "./concepts/concepts.service";
 // One module for the whole API. Later tasks append to `controllers` and `providers`.
 @Module({
   imports: [ClsModule.forRoot({ global: true, middleware: { mount: true } })],
-  controllers: [HealthController, OrgsController, UploadsController, JobsController, LiveController, SearchController, VendorsController, LeadsController, ProjectsController, BomController, QuotationsController, ProcurementController, VariationsController, BillingController, FilesController, SettingsController, DashboardController, DocumentsController, UpdatesController, TasksController, AssistantController, WhatsAppLinksController, WhatsAppController, ConceptsController, FirmsController, TicketsController, PlatformTicketsController, UsageController],
+  controllers: [HealthController, OrgsController, UploadsController, JobsController, LiveController, SearchController, VendorsController, LeadsController, ProjectsController, BomController, QuotationsController, ProcurementController, VariationsController, BillingController, FilesController, SettingsController, DashboardController, DocumentsController, UpdatesController, TasksController, AssistantController, WhatsAppLinksController, WhatsAppController, ConceptsController, FirmsController, TicketsController, PlatformTicketsController, UsageController, PlatformHealthController],
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, OrgsService, VendorsService, LeadsService, ProjectsService, BomService, QuotationsService, ProcurementService, VariationsService, BillingService, FilesService, SettingsService, DashboardService, DocumentsService, UpdatesService, TasksService, ConceptsService, FirmsService, TicketsService, UsageService],
 })
 export class AppModule {}

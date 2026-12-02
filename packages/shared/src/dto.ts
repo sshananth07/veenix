@@ -203,6 +203,8 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+/** One service on the platform health page. Public /health shows none of this, only whether the required ones are up. */
+export interface ServiceHealthDto { service: string; up: boolean; required: boolean; detail: string }
 /** Tokens and estimated spend (US$ millionths, from Veenix's price table) for a slice of a month. */
 export interface UsageTotals { micros: number; input: number; cached: number; output: number }
 /** This Malaysia month's AI use across firms, for the operator only. */

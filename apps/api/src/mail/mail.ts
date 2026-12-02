@@ -25,6 +25,9 @@ export async function sendMailNow(job: MailJob) {
   }
 }
 
+/** Throws when the mail server can't be reached or refuses the login; for the health check. */
+export const mailReady = () => transport.verify();
+
 /** Queues an email in the caller's transaction. */
 export const queueMail = (job: MailJob) => enqueue("mail.send", job);
 

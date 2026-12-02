@@ -8,6 +8,7 @@ import { changed } from "../live/live";
 import { queueMail } from "../mail/mail";
 import { accountRefused } from "../assistant/limits";
 import { whatsappRefused } from "../whatsapp/client";
+import { OrgModel } from "../orgs/org.model";
 
 type Cause = AssistantOutageDto["cause"];
 
@@ -31,7 +32,8 @@ const OPS: Record<Cause, { subject: string; text: string }> = {
   },
 };
 
-const key = (cause: Cause) => `outage:${ctx().orgId}:${cause}`;
+const keyFor = (orgId: unknown, cause: Cause) => `outage:${orgId}:${cause}`;
+const key = (cause: Cause) => keyFor(ctx().orgId, cause);
 
 /** The outage a failure shows, or null for a failure a retry can fix. */
 export function outageCause(e: unknown): Cause | null {
@@ -66,6 +68,17 @@ export async function clearOutage(cause: Cause) {
 export async function activeOutages(): Promise<AssistantOutageDto[]> {
   const since = await redis.mget(...CAUSES.map(key));
   return CAUSES.flatMap((cause, i) => (since[i] ? [{ cause, since: since[i]!, text: BANNER[cause] }] : []));
+}
+
+/**
+ * When any firm first saw this outage, or null. The WhatsApp token and OpenAI account are Veenix's own, so one firm's
+ * refusal means every firm's: the platform health page reads it across firms.
+ */
+export async function outageSince(cause: Cause): Promise<string | null> {
+  const orgs = await OrgModel.find().select("_id").lean();
+  if (!orgs.length) return null;
+  const since = (await redis.mget(...orgs.map((o) => keyFor(o._id, cause)))).filter((s): s is string => !!s);
+  return since.sort()[0] ?? null;
 }
 
 onGiveUpAny(async (e) => {

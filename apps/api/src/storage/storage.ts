@@ -127,6 +127,11 @@ export async function removeObject(key: string) {
   await deleteObject(key).catch(() => undefined);
 }
 
+/** Throws when the bucket can't be reached; for the health check. */
+export async function storageReady() {
+  await s3.send(new HeadBucketCommand({ Bucket }));
+}
+
 /** Local and first-deploy setup: create the bucket and let the web origin PUT and GET directly. */
 export async function ensureBucket() {
   const exists = await s3.send(new HeadBucketCommand({ Bucket })).then(() => true, () => false);
