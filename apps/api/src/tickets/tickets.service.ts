@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import type { TicketDto, TicketSummaryDto } from "@veenix/shared";
-import { ctx, currentUser } from "../common/context";
+import { ctx, currentUser, getUser } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
 import { env } from "../config/env";
@@ -14,6 +14,15 @@ import { UserModel } from "../users/user.model";
 import { TicketModel, type Ticket } from "./ticket.model";
 
 const DAY_MS = 86_400_000;
+
+/** Who is acting: the signed-in user, or for a WhatsApp approval tap (a member context, no session) the member's account. */
+async function author() {
+  const u = getUser();
+  if (u) return u;
+  const id = ctx().userId!;
+  const found = await UserModel.findById(id).select("name email").lean();
+  return { id, name: found?.name ?? "", email: found?.email ?? "" };
+}
 const firstLine = (s: string) => s.split("\n")[0].slice(0, 120);
 
 function summary(t: Ticket): TicketSummaryDto {
@@ -27,7 +36,7 @@ function summary(t: Ticket): TicketSummaryDto {
 @Injectable()
 export class TicketsService {
   async create(input: { description: string; page: string; source: "app" | "veenbot"; conversationId: Types.ObjectId | null }) {
-    const c = ctx(), u = currentUser();
+    const c = ctx(), u = await author();
     const body = input.description.trim();
     const failed = await JobModel.find({ orgId: c.orgId, status: "failed", updatedAt: { $gt: new Date(Date.now() - DAY_MS) } })
       .sort({ updatedAt: -1 }).limit(10).lean();
@@ -37,7 +46,7 @@ export class TicketsService {
         context: { page: input.page, appVersion: env.APP_VERSION, failedJobs: failed.map((j) => ({ type: j.type, lastError: j.lastError, at: j.updatedAt })) },
         messages: [{ side: "firm", authorId: u.id, authorName: u.name, body }],
       }]);
-      await this.tellOps(`New ticket ${t.number}`, t, body);
+      await this.tellOps(`New ticket ${t.number}`, t, body, u);
       changed({ kind: "ticket", id: String(t._id) });
       return t;
     });
@@ -64,7 +73,7 @@ export class TicketsService {
 
   /** A firm member's reply. Anything not already open goes back to open: the firm is waiting on Veenix again. */
   async reply(id: Types.ObjectId | string, body: string) {
-    const u = currentUser();
+    const u = await author();
     await tx(async () => {
       const t = await TicketModel.findOneAndUpdate(
         { _id: id },
@@ -72,7 +81,7 @@ export class TicketsService {
         { new: true },
       ).lean();
       if (!t) throw notFound("Ticket");
-      await this.tellOps(`Reply on ${t.number}`, t, body.trim());
+      await this.tellOps(`Reply on ${t.number}`, t, body.trim(), u);
       changed({ kind: "ticket", id: String(t._id) });
     });
   }
@@ -104,9 +113,9 @@ export class TicketsService {
     });
   }
 
-  private async tellOps(subject: string, t: { _id: unknown; number: string }, body: string) {
+  private async tellOps(subject: string, t: { _id: unknown; number: string }, body: string, u: { name: string; email: string }) {
     const org = await OrgModel.findById(ctx().orgId).select("companyName").lean();
-    const who = currentUser().name || currentUser().email;
+    const who = u.name || u.email;
     await mailOps(`${subject} from ${org?.companyName ?? "a firm"}`, `${t.number}, from ${who}:\n\n${body}\n\nOpen it: ${env.WEB_ORIGIN}/platform/tickets/${ctx().orgId}/${t._id}`);
   }
 }

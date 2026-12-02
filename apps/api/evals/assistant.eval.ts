@@ -10,6 +10,7 @@ import "../src/assistant/tools.project";
 import "../src/assistant/tools.query";
 import "../src/assistant/tools.procurement";
 import "../src/assistant/tools.documents";
+import "../src/assistant/tools.support";
 import { runAsMember } from "../src/auth/member-ctx";
 import { runWithCtx, systemCtx } from "../src/common/context";
 import { connectDb } from "../src/common/db";

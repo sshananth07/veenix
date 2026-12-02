@@ -42,8 +42,13 @@ export function setUser(u: CurrentUser) {
   cls().set(USER, u);
 }
 
+/** The signed-in user, or undefined for work with only a member context (a WhatsApp tap, a job). */
+export function getUser(): CurrentUser | undefined {
+  return cls().isActive() ? (cls().get(USER) as CurrentUser | undefined) : undefined;
+}
+
 export function currentUser(): CurrentUser {
-  const u = cls().isActive() ? (cls().get(USER) as CurrentUser | undefined) : undefined;
+  const u = getUser();
   if (!u) throw new Error("No signed-in user");
   return u;
 }

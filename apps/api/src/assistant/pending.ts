@@ -45,8 +45,8 @@ interface ApprovalAction<I> {
   deferred?: boolean;
   /** Builds the card from current data. Runs at proposal and again at approval. */
   validate(input: I): Promise<Card>;
-  /** Calls the existing service method. Runs only after the tap. done, link and next, if returned, are shown to the user. */
-  apply(input: I): Promise<ActionResult>;
+  /** Calls the existing service method. Runs only after the tap. done, link and next, if returned, are shown to the user. from is the chat turn that proposed it. */
+  apply(input: I, from: { conversationId: Types.ObjectId; messageId: Types.ObjectId }): Promise<ActionResult>;
 }
 
 const DAY = 86_400_000;
@@ -138,7 +138,7 @@ export async function approve(actionId: Types.ObjectId, edits: Record<string, un
     // Claimed first, so two taps can't both apply: the second transaction conflicts and then sees "applied".
     const claimed = await PendingActionModel.updateOne({ _id: actionId, status: "pending" }, { $set: { status: "applied", input: parsed.data, card } });
     if (claimed.modifiedCount === 0) throw rule("This was already handled");
-    const result = await a.apply(parsed.data);
+    const result = await a.apply(parsed.data, { conversationId: p.conversationId, messageId: p.messageId });
     // An action may say what it made (done) and where it is now (link), for the card and the chat.
     await PendingActionModel.updateOne({ _id: actionId }, { $set: { result, ...(result.link ? { "card.link": result.link } : {}) } });
     await touch(p.conversationId, [...refsFromCall(p.toolName, parsed.data, ""), ...refsFromResult(result)]);

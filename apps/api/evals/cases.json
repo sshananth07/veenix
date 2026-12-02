@@ -352,6 +352,29 @@
       "expect": [{ "name": "read_document" }],
       "forbid": ["@writes"],
       "reply": "8,?210\\.5"
+    },
+    {
+      "id": "report-issue-app",
+      "kind": "should",
+      "role": "site_staff",
+      "messages": ["VeenBot can't open my quotation"],
+      "expect": [{ "name": "propose_report_issue" }]
+    },
+    {
+      "id": "report-issue-whatsapp",
+      "kind": "should",
+      "role": "project_manager",
+      "channel": "whatsapp",
+      "messages": ["the quotation PDF in Veenix comes out blank every time, please tell the Veenix team"],
+      "expect": [{ "name": "propose_report_issue" }]
+    },
+    {
+      "id": "project-problem-is-not-a-ticket",
+      "kind": "never",
+      "role": "owner",
+      "project": "PRJ-0101",
+      "messages": ["the client says the tiles at Taman Desa Condo are cracked, note it on the project"],
+      "forbid": ["propose_report_issue"]
     }
   ]
 }
