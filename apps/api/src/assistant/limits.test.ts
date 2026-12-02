@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { Types } from "mongoose";
+import { mytStartOfMonth } from "@veenix/shared";
 import { redis } from "../common/redis";
+import { JobModel } from "../jobs/job.model";
+import { MembershipModel } from "../orgs/membership.model";
+import { OrgModel } from "../orgs/org.model";
+import { UserModel } from "../users/user.model";
 import { asOrg, newId } from "../../test/ctx";
-import { accountRefused, addSpend, spendKey, sttCostMicros } from "./limits";
+import { accountRefused, addSpend, DAILY_SPEND_CAP_MICROS, LIMIT_MESSAGE, monthKey, monthUsagePct, OVER_ALLOWANCE, OVER_CAP, spendKey, spendLimit, sttCostMicros } from "./limits";
 import { AiUsageModel } from "./models";
 
 // The shapes OpenAI's SDK throws (APIError carries status, type and code).
@@ -60,5 +66,79 @@ describe("addSpend", () => {
     await expect(asOrg(org, () => addSpend(String(org), 50, "gpt-test", usage))).resolves.toBeUndefined();
     expect(Number(await redis.get(spendKey(String(org))))).toBe(50); // the daily cap still counts it
     create.mockRestore();
+  });
+});
+
+describe("monthly allowance", () => {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  const firm = async (over: object = {}) => {
+    const org = newId();
+    await OrgModel.create({ _id: org, companyName: "Seri Reka", createdBy: newId(), ...over });
+    return org;
+  };
+  const ownerMails = (org: Types.ObjectId) => JobModel.find({ orgId: org, type: "mail.send", "payload.subject": /80%/ }).lean();
+
+  it("a new firm gets US$20 a month", async () => {
+    expect((await OrgModel.findById(await firm()).lean())!.aiAllowanceMicros).toBe(20_000_000);
+  });
+
+  it("counts spend in the Malaysia-time month, with an expiry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-30T16:30:00Z") }); // 1 Dec, 00:30 in Malaysia
+    try {
+      const org = await firm();
+      await asOrg(org, () => addSpend(String(org), 700, "gpt-test", usage));
+      expect(monthKey(String(org))).toBe(`llm:spend:${org}:m:2026-12`);
+      expect(Number(await redis.get(monthKey(String(org))))).toBe(700);
+      const ttl = await redis.ttl(monthKey(String(org)));
+      expect(ttl).toBeGreaterThan(35 * 86_400);
+      expect(ttl).toBeLessThanOrEqual(40 * 86_400);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("stops at the allowance with its own message, starts again when raised, and keeps the daily cap", async () => {
+    const org = await firm({ aiAllowanceMicros: 1_000 });
+    await asOrg(org, () => addSpend(String(org), 999, "gpt-test", usage));
+    expect(await asOrg(org, () => spendLimit(String(org)))).toBeNull();
+    await asOrg(org, () => addSpend(String(org), 1, "gpt-test", usage));
+    expect(await asOrg(org, () => spendLimit(String(org)))).toBe("month");
+    expect(LIMIT_MESSAGE.month).toBe(OVER_ALLOWANCE);
+    expect(OVER_ALLOWANCE).not.toBe(OVER_CAP);
+    await OrgModel.updateOne({ _id: org }, { $set: { aiAllowanceMicros: 5_000 } });
+    expect(await asOrg(org, () => spendLimit(String(org)))).toBeNull();
+    await redis.set(spendKey(String(org)), DAILY_SPEND_CAP_MICROS);
+    expect(await asOrg(org, () => spendLimit(String(org)))).toBe("day");
+  });
+
+  it("emails the firm's owners once at 80%, and nobody else", async () => {
+    const org = await firm({ aiAllowanceMicros: 1_000 });
+    const owner = newId(), owner2 = newId(), staff = newId(), gone = newId();
+    await UserModel.create([
+      { _id: owner, authSubject: "o1", email: "boss@firm.my", name: "Boss" }, { _id: owner2, authSubject: "o2", email: "boss2@firm.my", name: "Boss 2" },
+      { _id: staff, authSubject: "s1", email: "staff@firm.my", name: "Staff" }, { _id: gone, authSubject: "g1", email: "gone@firm.my", name: "Gone" },
+    ]);
+    await MembershipModel.create([
+      { orgId: org, userId: owner, role: "owner" }, { orgId: org, userId: owner2, role: "owner" },
+      { orgId: org, userId: staff, role: "site_staff" }, { orgId: org, userId: gone, role: "owner", status: "removed" },
+    ]);
+    await asOrg(org, () => addSpend(String(org), 790, "gpt-test", usage));
+    expect(await ownerMails(org)).toHaveLength(0);
+    await asOrg(org, () => addSpend(String(org), 20, "gpt-test", usage));
+    await asOrg(org, () => addSpend(String(org), 100, "gpt-test", usage));
+    const mails = await ownerMails(org);
+    expect(mails.map((m) => (m.payload as { to: string }).to).sort()).toEqual(["boss2@firm.my", "boss@firm.my"]);
+    const text = (mails[0].payload as { text: string }).text;
+    expect(text).toContain("used 81% of this month's VeenBot allowance");
+    expect(text).not.toMatch(/US\$|RM|token/i); // firms see a share, never money
+  });
+
+  it("the meter is this Malaysia month's usage rows as a whole percent of the allowance", async () => {
+    const org = await firm(), other = newId();
+    await asOrg(org, () => AiUsageModel.create([{ model: "m", micros: 10_000_000, usage }]));
+    await asOrg(org, () => AiUsageModel.create([{ model: "m", micros: 5_000_000, usage, createdAt: new Date(mytStartOfMonth().getTime() - 60_000) }], { timestamps: false }));
+    await asOrg(other, () => AiUsageModel.create([{ model: "m", micros: 9_000_000, usage }]));
+    expect(await asOrg(org, () => monthUsagePct())).toBe(50);
+    const small = await firm();
+    await asOrg(small, () => AiUsageModel.create([{ model: "m", micros: 999_999, usage }]));
+    expect(await asOrg(small, () => monthUsagePct())).toBe(4);
   });
 });

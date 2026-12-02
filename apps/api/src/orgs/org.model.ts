@@ -15,6 +15,7 @@ const orgSchema = new Schema(
     defaultMarkupPct: { type: Number, default: 40 },
     minMarkupPct: { type: Number, default: 20 },
     sstBps: { type: Number, default: 800 },
+    aiAllowanceMicros: { type: Number, default: 20_000_000 }, // US$20 of AI a month; the operator sets it
     einvoice: { type: Schema.Types.Mixed, default: null }, // plan 10
     status: { type: String, enum: ["active", "suspended", "deleting"], default: "active" },
     deleteAt: { type: Date, default: null },

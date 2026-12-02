@@ -15,7 +15,7 @@ import { UserModel } from "../users/user.model";
 import { whatsappRefused } from "../whatsapp/client";
 import { documentParts } from "./documents";
 import { createMessage } from "./llm";
-import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, overSpendCap } from "./limits";
+import { accountRefused, addSpend, costMicros, HISTORY_EXCHANGES, UNAVAILABLE, MAX_LOOP_TURNS, MAX_OUTPUT_TOKENS, MAX_TOOL_CALLS, OVER_ALLOWANCE, spendLimit } from "./limits";
 import { AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
 import { executeTool, getTool, toolsFor, type ToolContext } from "./tools";
@@ -215,9 +215,10 @@ export async function runTurn(conversationId: Types.ObjectId, messageId: Types.O
       log.warn(`Turn ${messageId} hit the loop limit`);
       return finish(conversation, messageId, "That needed too many steps for one message. Please split it into smaller requests.");
     }
-    if (await overSpendCap(String(c.orgId))) {
-      log.warn(`Org ${c.orgId} reached the daily assistant limit`);
-      return finish(conversation, messageId, "The assistant has reached today's limit for your organisation. Try again tomorrow, or do this in Veenix.");
+    const limit = await spendLimit(String(c.orgId));
+    if (limit) {
+      log.warn(`Org ${c.orgId} reached its ${limit === "day" ? "daily assistant limit" : "monthly allowance"}`);
+      return finish(conversation, messageId, limit === "day" ? "The assistant has reached today's limit for your organisation. Try again tomorrow, or do this in Veenix." : OVER_ALLOWANCE);
     }
 
     await workingSignals.get(conversation.channel)?.(conversation, turn[0]).catch((e) => log.warn(`Working signal failed: ${e instanceof Error ? e.message : e}`));

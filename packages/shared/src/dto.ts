@@ -203,6 +203,8 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+/** A firm's AI use this month as a whole percent of its allowance. Firms never see money or tokens. */
+export interface AiUsageDto { pct: number }
 export type TicketStatus = "open" | "waiting" | "resolved";
 export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; createdAt: Date; lastMessageAt: Date }
 export interface TicketDto extends TicketSummaryDto {

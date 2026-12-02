@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { ctx } from "../common/context";
 import { rule } from "../common/errors";
-import { OVER_CAP, overSpendCap } from "./limits";
+import { LIMIT_MESSAGE, spendLimit } from "./limits";
 import { DesignConceptModel } from "../concepts/concept.model";
 import { startConcept } from "../concepts/concepts.service";
 import { defineTool, type ToolContext } from "./tools";
@@ -33,7 +33,8 @@ defineTool({
   permission: "concept:generate",
   level: "background",
   run: async (input, c) => {
-    if (await overSpendCap(String(ctx().orgId))) throw rule(OVER_CAP);
+    const limit = await spendLimit(String(ctx().orgId));
+    if (limit) throw rule(LIMIT_MESSAGE[limit]);
     let keys: string[];
     let layout = input.layout || null;
     if (input.fromConceptId) {

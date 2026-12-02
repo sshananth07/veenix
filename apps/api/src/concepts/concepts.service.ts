@@ -4,7 +4,7 @@ import { can, fitRoom, upgradeRoom, type ConceptDto, type ConceptPatchInput, typ
 import { ctx } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
-import { OVER_CAP, overSpendCap } from "../assistant/limits";
+import { LIMIT_MESSAGE, spendLimit } from "../assistant/limits";
 import { enqueue } from "../jobs/jobs";
 import { LeadModel } from "../leads/lead.model";
 import { loadProject } from "../projects/project.model";
@@ -41,7 +41,7 @@ export async function startConcept(
  * it stays without one. Null when the concept wasn't generating any more.
  */
 export async function readyWithRender(id: Types.ObjectId, room: Room | null) {
-  const render = !(await overSpendCap(String(ctx().orgId)));
+  const render = !(await spendLimit(String(ctx().orgId)));
   return tx(async () => {
     const c = await DesignConceptModel.findOneAndUpdate(
       { _id: id, status: "generating" },
@@ -107,7 +107,8 @@ export class ConceptsService {
     const c = await this.load(id);
     if (c.status !== "ready") throw rule("The concept isn't ready yet.");
     if (c.renderStatus === "generating" || c.renderStatus === "ready") return toDto(c);
-    if (await overSpendCap(String(ctx().orgId))) throw rule(OVER_CAP);
+    const limit = await spendLimit(String(ctx().orgId));
+    if (limit) throw rule(LIMIT_MESSAGE[limit]);
     await tx(async () => {
       const r = await DesignConceptModel.updateOne({ _id: id, renderStatus: { $nin: ["generating", "ready"] } }, { $set: { renderStatus: "generating" } });
       if (r.modifiedCount) await enqueue("concept.render", { conceptId: String(id), userId: String(ctx().userId) });

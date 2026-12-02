@@ -6,7 +6,7 @@ import { createMessage } from "./llm";
 import { runTurn, startTurn } from "./turn";
 import { AiUsageModel, AssistantConversationModel, AssistantMessageModel, AssistantToolCallModel } from "./models";
 import { executeTool } from "./tools";
-import { costMicros, DAILY_SPEND_CAP_MICROS, MAX_LOOP_TURNS } from "./limits";
+import { costMicros, DAILY_SPEND_CAP_MICROS, MAX_LOOP_TURNS, monthKey, OVER_ALLOWANCE } from "./limits";
 import { env } from "../config/env";
 import { MembershipModel } from "../orgs/membership.model";
 import { OrgModel } from "../orgs/org.model";
@@ -124,6 +124,15 @@ describe("assistant turn", () => {
     await as(() => runTurn(t.conv, t.msg), capped);
     expect(llm).not.toHaveBeenCalled();
     expect((await as(() => AssistantMessageModel.find({ conversationId: t.conv }).sort({ _id: 1 }).lean(), capped)).at(-1)!.text).toContain("today's limit");
+  });
+
+  it("stops at the month's allowance with its own message", async () => {
+    const capped = newId();
+    const t = await newTurn(capped);
+    await redis.set(monthKey(String(capped)), 20_000_000);
+    await as(() => runTurn(t.conv, t.msg), capped);
+    expect(llm).not.toHaveBeenCalled();
+    expect((await as(() => AssistantMessageModel.find({ conversationId: t.conv }).sort({ _id: 1 }).lean(), capped)).at(-1)!.text).toBe(OVER_ALLOWANCE);
   });
 
   it("runs no tools when the response was refused or cut off", async () => {

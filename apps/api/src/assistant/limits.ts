@@ -1,7 +1,14 @@
 import { Logger } from "@nestjs/common";
 import { Types } from "mongoose";
 import type OpenAI from "openai";
+import { mytMonth, mytStartOfMonth } from "@veenix/shared";
+import { ctx } from "../common/context";
 import { redis } from "../common/redis";
+import { env } from "../config/env";
+import { queueMail } from "../mail/mail";
+import { MembershipModel } from "../orgs/membership.model";
+import { OrgModel } from "../orgs/org.model";
+import { UserModel } from "../users/user.model";
 import { AiUsageModel } from "./models";
 
 const log = new Logger("Spend");
@@ -13,6 +20,10 @@ export const MAX_OUTPUT_TOKENS = 2_000; // per response, reasoning included
 export const HISTORY_EXCHANGES = 5; // earlier messages the model sees, counted in user messages
 export const DAILY_SPEND_CAP_MICROS = 5_000_000; // US$5 per organisation per day
 export const OVER_CAP = "Today's AI budget for this organisation is used up. Try again tomorrow.";
+export const OVER_ALLOWANCE = "This month's VeenBot allowance for your organisation is used up. It starts again on the 1st, or ask the Veenix team to raise it.";
+export const LIMIT_MESSAGE = { day: OVER_CAP, month: OVER_ALLOWANCE } as const;
+const WARN_AT = 0.8;
+const MONTH_KEY_TTL = 40 * 86_400;
 
 // ponytail: priced for gpt-6.1-sol (US$ per 1M tokens: 2 in, 0.10 cached, 2.50 cache write, 10 out). Update with OPENAI_MODEL.
 export function costMicros(u: OpenAI.Responses.ResponseUsage): number {
@@ -36,13 +47,42 @@ export function sttCostMicros(u: OpenAI.Audio.Transcription.Tokens | OpenAI.Audi
 }
 
 export const spendKey =(orgId: string) => `llm:spend:${orgId}:${new Date().toISOString().slice(0, 10)}`;
+/** The Malaysia-time month's spend, for enforcing the allowance. Shown figures come from ai_usage rows instead. */
+export const monthKey = (orgId: string) => `llm:spend:${orgId}:m:${mytMonth()}`;
 
-/** Counts a paid call towards today's cap and keeps a row of it. The call is already paid for, so a failed row is only logged: throwing would retry the job and pay again. */
+const allowanceOf = async (orgId: string) => (await OrgModel.findById(orgId).select("aiAllowanceMicros").lean())?.aiAllowanceMicros ?? 20_000_000;
+
+/**
+ * Counts a paid call towards today's cap and the month's allowance, and keeps a row of it. The call is already paid for,
+ * so a failed row or warning mail is only logged: throwing would retry the job and pay again.
+ */
 export async function addSpend(orgId: string, micros: number, model: string, usage: object) {
-  const key = spendKey(orgId);
+  const key = spendKey(orgId), month = monthKey(orgId);
   await redis.incrby(key, micros);
   await redis.expire(key, 2 * 86_400);
+  const total = await redis.incrby(month, micros);
+  await redis.expire(month, MONTH_KEY_TTL);
   await AiUsageModel.create([{ orgId: new Types.ObjectId(orgId), model, micros, usage }]).catch((e) => log.warn(`Usage row not saved: ${e instanceof Error ? e.message : e}`));
+  await warnOwners(orgId, total).catch((e) => log.warn(`Allowance warning not sent: ${e instanceof Error ? e.message : e}`));
+}
+
+/** Once a month, at 80%, tells the firm's owners. The NX key makes it once, whichever call crosses the line. */
+async function warnOwners(orgId: string, total: number) {
+  const allowance = await allowanceOf(orgId);
+  if (total < allowance * WARN_AT) return;
+  if (!(await redis.set(`llm:warned:${orgId}:${mytMonth()}`, "1", "EX", MONTH_KEY_TTL, "NX"))) return;
+  const owners = await MembershipModel.find({ orgId: ctx().orgId, role: "owner", status: "active" }).select("userId").lean();
+  const users = await UserModel.find({ _id: { $in: owners.map((o) => o.userId) } }).select("email").lean();
+  const pct = Math.floor((total / Math.max(allowance, 1)) * 100);
+  for (const u of users) {
+    await queueMail({
+      to: u.email,
+      subject: "VeenBot has used 80% of this month's allowance",
+      text: `Your organisation has used ${pct}% of this month's VeenBot allowance. At 100%, VeenBot stops until the 1st of next month, or until the Veenix team raises it.
+
+See it in Settings: ${env.WEB_ORIGIN}/settings#ai-usage`,
+    });
+  }
 }
 
 /** OpenAI won't serve the account at all (no credit left, bad key): no retry helps until someone fixes the account. A rate limit (also 429) is retried. */
@@ -54,6 +94,20 @@ export function accountRefused(e: unknown) {
 // What users see then; the real reason (Veenix's own AI account) is in the job's lastError and the log.
 export const UNAVAILABLE = "VeenBot is unavailable right now. Please try again later.";
 
-export async function overSpendCap(orgId: string) {
-  return Number((await redis.get(spendKey(orgId))) ?? 0) >= DAILY_SPEND_CAP_MICROS;
+/** Checked before every paid call. The month comes first: it lasts longer, so its message is the useful one. */
+export async function spendLimit(orgId: string): Promise<keyof typeof LIMIT_MESSAGE | null> {
+  const [day, month, allowance] = await Promise.all([redis.get(spendKey(orgId)), redis.get(monthKey(orgId)), allowanceOf(orgId)]);
+  if (Number(month ?? 0) >= allowance) return "month";
+  if (Number(day ?? 0) >= DAILY_SPEND_CAP_MICROS) return "day";
+  return null;
+}
+
+/** This Malaysia month's AI use as a whole percent of the firm's allowance, from the usage rows (AD-6). */
+export async function monthUsagePct(): Promise<number> {
+  const orgId = ctx().orgId;
+  const [[row], allowance] = await Promise.all([
+    AiUsageModel.aggregate<{ micros: number }>([{ $match: { createdAt: { $gte: mytStartOfMonth() } } }, { $group: { _id: null, micros: { $sum: "$micros" } } }]),
+    allowanceOf(String(orgId)),
+  ]);
+  return Math.floor(((row?.micros ?? 0) / Math.max(allowance, 1)) * 100);
 }
