@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { Building2, Check, Minus } from "lucide-react";
 import type { PlatformFirmDto } from "@veenix/shared";
-import { onboardFirm, reactivateFirm, resendOwnerInvite, startViewAs, suspendFirm } from "@/actions/platform";
+import { deleteFirm, onboardFirm, reactivateFirm, resendOwnerInvite, restoreFirm, startViewAs, suspendFirm } from "@/actions/platform";
 import { ActionButton } from "@/components/ActionButton";
 import { FormDialog } from "@/components/FormDialog";
 import { Badge } from "@/components/ui/badge";
@@ -87,6 +88,7 @@ export default async function PlatformPage() {
                   <div className="font-medium">{f.companyName}</div>
                   <div className="text-xs text-muted-foreground">Since {formatDate(f.createdAt)}</div>
                   {f.ownerInvite && <div className="text-xs text-muted-foreground">Invite sent to {f.ownerInvite}</div>}
+                  {f.deleteAt && <div className="text-xs font-medium text-destructive">Deletes on {formatDate(f.deleteAt)}</div>}
                 </TableCell>
                 <TableCell><Badge variant={STATE[f.state].variant}>{STATE[f.state].label}</Badge></TableCell>
                 <TableCell className="tabular-nums">{f.members}</TableCell>
@@ -94,7 +96,8 @@ export default async function PlatformPage() {
                 <TableCell><Setup setup={f.setup} /></TableCell>
                 <TableCell>
                   <div className="flex flex-col items-end gap-2">
-                    <ActionButton size="sm" variant="outline" action={startViewAs.bind(null, f.id)} pendingLabel="Opening...">View as</ActionButton>
+                    {f.state !== "deleting" && <ActionButton size="sm" variant="outline" action={startViewAs.bind(null, f.id)} pendingLabel="Opening...">View as</ActionButton>}
+                    <Button asChild size="sm" variant="outline"><Link href={`/platform/firms/${f.id}/export`}>Export data</Link></Button>
                     {f.state === "invited" && <ActionButton size="sm" variant="outline" action={resendOwnerInvite.bind(null, f.id)} pendingLabel="Sending...">Resend invite</ActionButton>}
                     {(f.state === "active" || f.state === "invited") && (
                       <FormDialog
@@ -108,6 +111,19 @@ export default async function PlatformPage() {
                       />
                     )}
                     {f.state === "suspended" && <ActionButton size="sm" variant="outline" action={reactivateFirm.bind(null, f.id)} pendingLabel="Reactivating...">Reactivate</ActionButton>}
+                    {f.state === "deleting" ? (
+                      <ActionButton size="sm" variant="outline" action={restoreFirm.bind(null, f.id)} pendingLabel="Restoring...">Undo deletion</ActionButton>
+                    ) : (
+                      <FormDialog
+                        trigger={<Button size="sm" variant="outline" className="text-destructive">Delete…</Button>}
+                        title={`Delete ${f.companyName}?`}
+                        description="Its members are locked out now. In 30 days every record, file and setting of this firm is removed for good. You can undo until then. Export its data first if it may want it."
+                        submitLabel="Delete in 30 days"
+                        pendingLabel="Marking..."
+                        destructive
+                        action={deleteFirm.bind(null, f.id)}
+                      />
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

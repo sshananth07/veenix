@@ -203,7 +203,14 @@ export interface MeDto {
 export interface PlatformFirmDto {
   id: Id; companyName: string; state: "invited" | "active" | "suspended" | "deleting"; members: number;
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
+  /** When a firm marked for deletion is purged; null otherwise. */
+  deleteAt: Date | null;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
+}
+/** A firm's latest data export. Links are short-lived and made fresh on every read. */
+export interface FirmExportDto {
+  state: "none" | "running" | "ready" | "failed"; requestedAt: Date | null; error: string | null; prefix: string | null;
+  records: { url: string } | null; files: { name: string; url: string }[];
 }
 /** A banner a member sees on every page until the operator clears it. */
 export interface AnnouncementDto { id: Id; text: string; createdAt: Date }

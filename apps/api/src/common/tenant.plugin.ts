@@ -33,7 +33,11 @@ const QUERY_OPS = [
  * without a request context so a forgotten context never becomes an
  * unscoped query.
  */
+/** Every schema the plugin scopes: the tenant half of the firm data inventory (AD-9), so a new model is never missed. */
+export const tenantSchemas = new Set<Schema>();
+
 export function tenantPlugin(schema: Schema, opts: { projectField?: "_id" | "projectId" } = {}) {
+  tenantSchemas.add(schema);
   const scope = () => {
     const c = ctx();
     const filter: Record<string, unknown> = { orgId: c.orgId };

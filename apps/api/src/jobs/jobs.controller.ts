@@ -6,6 +6,7 @@ import { env } from "../config/env";
 import { redis } from "../common/redis";
 import { purgeOldAudio, scheduleDaily } from "../assistant/proactive";
 import { ensureSearchReady } from "../search/reindex";
+import { purgeDueFirms } from "../platform/firm-data";
 import { runDue } from "./jobs";
 
 const log = new Logger("Cron");
@@ -26,6 +27,7 @@ export class JobsController {
     for (const fix of await ensureSearchReady().catch((e) => (logError(e), []))) log.log(fix);
     await scheduleDaily().catch(logError);
     await purgeOldAudio().catch(logError);
+    await purgeDueFirms().catch(logError);
     return { ran: await runDue(100) };
   }
 }

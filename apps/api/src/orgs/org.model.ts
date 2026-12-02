@@ -19,6 +19,7 @@ const orgSchema = new Schema(
     einvoice: { type: Schema.Types.Mixed, default: null }, // plan 10
     status: { type: String, enum: ["active", "suspended", "deleting"], default: "active" },
     deleteAt: { type: Date, default: null },
+    deleteRequestedBy: { type: Schema.Types.ObjectId, default: null }, // the operator, for the purge's audit row
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { collection: "organizations", timestamps: true },

@@ -12,6 +12,7 @@ import { OrgModel, type Org } from "../orgs/org.model";
 import { createInvitation } from "../orgs/orgs.service";
 import { QuotationModel } from "../quotations/quotation.model";
 import { VendorModel } from "../vendors/vendor.model";
+import { deleteAtFrom } from "./firm-data";
 import { asPlatform } from "./platform-ctx";
 
 const pendingOwnerInvite = (orgId: Types.ObjectId) => ({ orgId, role: "owner", acceptedAt: null, revokedAt: null, expiresAt: { $gt: new Date() } });
@@ -51,7 +52,7 @@ export class FirmsService {
     const state = o.status === "active" ? (members > 0 ? "active" : "invited") : (o.status as "suspended" | "deleting");
     return {
       id: String(o._id), companyName: o.companyName, state, members, createdAt: (o as { createdAt: Date }).createdAt,
-      lastActivityAt: last?.createdAt ?? null, ownerInvite: members > 0 ? null : (invite?.email ?? null),
+      lastActivityAt: last?.createdAt ?? null, ownerInvite: members > 0 ? null : (invite?.email ?? null), deleteAt: o.deleteAt ?? null,
       setup: { companyDetails: !!(o.companyAddress && o.companyPhone), sstRate: !!tax, vendor: !!vendor, lead: !!lead, quotationSent: !!sent },
     };
   }
@@ -75,6 +76,20 @@ export class FirmsService {
     const o = await this.find(orgId);
     if (o.status !== "suspended") throw rule("Only a suspended firm can be reactivated");
     await OrgModel.updateOne({ _id: orgId }, { $set: { status: "active" } });
+  }
+
+  /** Locks the firm out now (memberCtx treats deleting like suspended); the daily cron purges it after 30 days. */
+  async markForDeletion(orgId: Types.ObjectId) {
+    const o = await this.find(orgId);
+    if (o.status === "deleting") throw rule("This firm is already being deleted");
+    await OrgModel.updateOne({ _id: orgId }, { $set: { status: "deleting", deleteAt: deleteAtFrom(), deleteRequestedBy: currentUser().id } });
+  }
+
+  /** Undo, any time before the purge: nothing was removed, so the firm comes back unchanged. */
+  async restore(orgId: Types.ObjectId) {
+    const o = await this.find(orgId);
+    if (o.status !== "deleting") throw rule("This firm isn't being deleted");
+    await OrgModel.updateOne({ _id: orgId }, { $set: { status: "active", deleteAt: null, deleteRequestedBy: null } });
   }
 
   private async find(orgId: Types.ObjectId) {

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { basename, extname } from "node:path";
 import {
-  CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand,
-  PutBucketCorsCommand, PutObjectCommand, S3Client,
+  CopyObjectCommand, CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand,
+  ListObjectsV2Command, PutBucketCorsCommand, PutObjectCommand, S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { CONTENT_TYPES, MAX_UPLOAD_BYTES, UPLOAD_RULES, type PresignInput, type UploadPurpose } from "@veenix/shared";
@@ -125,6 +125,28 @@ export async function deleteObject(key: string) {
 /** Best effort: a failure is ignored. */
 export async function removeObject(key: string) {
   await deleteObject(key).catch(() => undefined);
+}
+
+/** Every key under a prefix, following continuation tokens. */
+export async function listKeys(prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }));
+    keys.push(...(page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return keys;
+}
+
+export async function copyObject(from: string, to: string) {
+  await s3.send(new CopyObjectCommand({ Bucket, CopySource: encodeURI(`${Bucket}/${from}`), Key: to }));
+}
+
+// ponytail: one DELETE per object, which every S3-compatible store accepts (DeleteObjects needs checksums some don't);
+// fine for a firm's few thousand files. Batch it if a purge gets slow.
+export async function deletePrefix(prefix: string) {
+  for (const key of await listKeys(prefix)) await deleteObject(key);
 }
 
 /** Throws when the bucket can't be reached; for the health check. */
