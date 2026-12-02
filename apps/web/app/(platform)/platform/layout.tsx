@@ -1,30 +1,22 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { MeDto } from "@veenix/shared";
+import type { MeDto, PlatformSummaryDto } from "@veenix/shared";
+import { PlatformSidebar } from "@/components/platform/PlatformSidebar";
+import { platformApi } from "@/lib/api";
 import { apiRaw, requireSession } from "@/lib/session";
 
 // No requireOrg: the operator may belong to no organization. The API checks the role again on every platform route.
+// Layouts persist across page changes, so the summary is read on load and after each platform action, not per click.
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   await requireSession();
   const me = await apiRaw<MeDto>("/me");
   if (me.user.platformRole !== "superadmin") notFound();
+  const summary = await platformApi<PlatformSummaryDto>("/summary");
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-5 px-6">
-          <span className="text-xl font-bold tracking-tight text-primary">Veenix Platform</span>
-          <nav className="flex gap-4 text-sm font-medium">
-            <Link href="/platform" className="text-muted-foreground hover:text-foreground">Firms</Link>
-            <Link href="/platform/tickets" className="text-muted-foreground hover:text-foreground">Tickets</Link>
-            <Link href="/platform/usage" className="text-muted-foreground hover:text-foreground">Usage</Link>
-            <Link href="/platform/jobs" className="text-muted-foreground hover:text-foreground">Jobs</Link>
-            <Link href="/platform/announcements" className="text-muted-foreground hover:text-foreground">Announcements</Link>
-            <Link href="/platform/health" className="text-muted-foreground hover:text-foreground">Health</Link>
-          </nav>
-          {me.memberships.length > 0 && <Link href="/" className="ml-auto text-sm font-medium text-muted-foreground hover:text-foreground">Back to Veenix</Link>}
-        </div>
-      </header>
-      <main className="mx-auto max-w-[1400px] px-6 py-6">{children}</main>
+    <div className="flex min-h-screen bg-background selection:bg-primary/15">
+      <PlatformSidebar name={me.user.name} canGoBack={me.memberships.length > 0} summary={summary} />
+      <main className="min-w-0 flex-1 px-8 pb-10 pt-6">
+        {children}
+      </main>
     </div>
   );
 }

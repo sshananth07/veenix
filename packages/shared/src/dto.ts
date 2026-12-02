@@ -220,6 +220,11 @@ export interface PlatformAnnouncementDto extends AnnouncementDto { orgId: Id | n
 export interface FailedJobDto { id: Id; orgId: Id; companyName: string; type: string; attempts: number; lastError: string | null; failedAt: Date }
 /** One service on the platform health page. Public /health shows none of this, only whether the required ones are up. */
 export interface ServiceHealthDto { service: string; up: boolean; required: boolean; detail: string }
+/** Counts for the operator sidebar's badges. Percentages are of the OpenAI budget, null when none is set. */
+export interface PlatformSummaryDto {
+  firms: number; openTickets: number; failedJobs: number; budgetPct: number | null; projectedPct: number | null;
+  servicesDown: { required: number; optional: number };
+}
 /** Tokens and estimated spend (US$ millionths, from Veenix's price table) for a slice of a month. */
 export interface UsageTotals { micros: number; input: number; cached: number; output: number }
 /** This Malaysia month's AI use across firms, for the operator only. */

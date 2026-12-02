@@ -14,7 +14,7 @@ const add = (into: UsageTotals, r: UsageTotals) => {
   into.micros += r.micros; into.input += r.input; into.cached += r.cached; into.output += r.output;
   return into;
 };
-const pct = (part: number, whole: number) => Math.floor((part / Math.max(whole, 1)) * 100);
+export const pct = (part: number, whole: number) => Math.floor((part / Math.max(whole, 1)) * 100);
 
 /** AI spend as Veenix's own price table estimates it, read from ai_usage one firm at a time (AD-2, AD-6). */
 @Injectable()

@@ -22,7 +22,7 @@ export default async function FirmExportPage(props: { params: Promise<{ orgId: s
   const firm = firms.find((f) => f.id === orgId);
   return (
     <section className="grid max-w-3xl gap-4">
-      <Link href="/platform" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+      <Link href="/platform/firms" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-3.5 w-3.5" />
         Firms
       </Link>

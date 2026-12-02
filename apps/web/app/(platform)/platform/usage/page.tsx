@@ -1,4 +1,3 @@
-import { Gauge } from "lucide-react";
 import { formatNumber, type PlatformUsageDto } from "@veenix/shared";
 import { setFirmAllowance, setOpenAiBudget } from "@/actions/platform";
 import { FormDialog } from "@/components/FormDialog";
@@ -6,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +29,7 @@ export default async function PlatformUsagePage() {
   const u = await platformApi<PlatformUsageDto>("/usage");
   return (
     <section className="grid gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Gauge className="h-5 w-5 text-primary" />
-          <h1 className="text-2xl font-semibold tracking-tight">AI usage</h1>
-          <span className="text-sm text-muted-foreground">{u.month}, Malaysia time</span>
-        </div>
+      <PageHeader title="AI usage" meta={`${u.month}, Malaysia time`}>
         <FormDialog
           trigger={<Button size="sm" variant="outline">{u.budgetMicros == null ? "Set OpenAI budget" : "Change OpenAI budget"}</Button>}
           title="Monthly OpenAI budget"
@@ -46,7 +41,7 @@ export default async function PlatformUsagePage() {
             <Input id="budget" name="budget" type="number" min={0} step="0.01" defaultValue={usdInput(u.budgetMicros)} />
           </Field>
         </FormDialog>
-      </div>
+      </PageHeader>
       <p className="text-xs text-muted-foreground">All amounts are estimates from Veenix&apos;s own price table, not OpenAI&apos;s bill.</p>
 
       <div className="grid grid-cols-4 gap-3">

@@ -1,5 +1,5 @@
 import type { Sen } from "./money";
-import { MY_TZ } from "./time";
+import { daysBetween, MY_TZ, mytStartOfDay } from "./time";
 
 /** Whole ringgit, for totals and KPIs: "RM 1,235". Breakdowns, documents and unit prices use formatMoney2. */
 export function formatCurrency(sen: Sen): string {
@@ -45,6 +45,19 @@ export function formatDateTime(value: Date | string | null | undefined): string 
     hour: "numeric",
     minute: "2-digit",
   }).format(d);
+}
+
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+
+/** "5 minutes ago", "Yesterday", "14 days ago". Past a day it counts Malaysian calendar days. Pair with formatDateTime for the exact time. */
+export function formatRelative(value: Date | string, now: Date = new Date()): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  const ms = now.getTime() - d.getTime();
+  if (ms < 60_000) return "just now";
+  if (ms < 3_600_000) return plural(Math.floor(ms / 60_000), "minute");
+  if (ms < 86_400_000) return plural(Math.floor(ms / 3_600_000), "hour");
+  const days = daysBetween(mytStartOfDay(d), mytStartOfDay(now));
+  return days === 1 ? "Yesterday" : plural(days, "day");
 }
 
 /** The invoice's bank transfer instruction, from the firm's Settings. Null until an account number is saved. */

@@ -31,6 +31,7 @@ import { PlatformHealthController } from "./platform/health.controller";
 import { PlatformJobsController } from "./platform/jobs.controller";
 import { PlatformAnnouncementsController } from "./platform/announcements.controller";
 import { PlatformViewAsController } from "./platform/view-as.controller";
+import { PlatformSummaryController } from "./platform/summary.controller";
 import { AnnouncementsController } from "./announcements/announcements.controller";
 import { UsageService } from "./platform/usage.service";
 import { UploadsController } from "./storage/uploads.controller";
@@ -74,7 +75,7 @@ import { ConceptsService } from "./concepts/concepts.service";
 // One module for the whole API. Later tasks append to `controllers` and `providers`.
 @Module({
   imports: [ClsModule.forRoot({ global: true, middleware: { mount: true } })],
-  controllers: [HealthController, OrgsController, UploadsController, JobsController, LiveController, SearchController, VendorsController, LeadsController, ProjectsController, BomController, QuotationsController, ProcurementController, VariationsController, BillingController, FilesController, SettingsController, DashboardController, DocumentsController, UpdatesController, TasksController, AssistantController, WhatsAppLinksController, WhatsAppController, ConceptsController, FirmsController, TicketsController, PlatformTicketsController, UsageController, PlatformHealthController, PlatformJobsController, PlatformAnnouncementsController, AnnouncementsController, PlatformViewAsController],
+  controllers: [HealthController, OrgsController, UploadsController, JobsController, LiveController, SearchController, VendorsController, LeadsController, ProjectsController, BomController, QuotationsController, ProcurementController, VariationsController, BillingController, FilesController, SettingsController, DashboardController, DocumentsController, UpdatesController, TasksController, AssistantController, WhatsAppLinksController, WhatsAppController, ConceptsController, FirmsController, TicketsController, PlatformTicketsController, UsageController, PlatformHealthController, PlatformJobsController, PlatformAnnouncementsController, AnnouncementsController, PlatformViewAsController, PlatformSummaryController],
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, OrgsService, VendorsService, LeadsService, ProjectsService, BomService, QuotationsService, ProcurementService, VariationsService, BillingService, FilesService, SettingsService, DashboardService, DocumentsService, UpdatesService, TasksService, ConceptsService, FirmsService, TicketsService, UsageService],
 })
 export class AppModule {}

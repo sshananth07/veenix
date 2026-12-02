@@ -1,4 +1,3 @@
-import { Megaphone } from "lucide-react";
 import type { PlatformAnnouncementDto, PlatformFirmDto } from "@veenix/shared";
 import { clearAnnouncement, postAnnouncement } from "@/actions/platform";
 import { ActionButton } from "@/components/ActionButton";
@@ -6,6 +5,7 @@ import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 
@@ -15,13 +15,8 @@ export default async function PlatformAnnouncementsPage() {
   const [items, firms] = await Promise.all([platformApi<PlatformAnnouncementDto[]>("/announcements"), platformApi<PlatformFirmDto[]>("/firms")]);
   const active = items.filter((a) => !a.clearedAt), cleared = items.filter((a) => a.clearedAt);
   return (
-    <section className="grid max-w-4xl gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Megaphone className="h-5 w-5 text-primary" />
-          <h1 className="text-2xl font-semibold tracking-tight">Announcements</h1>
-          <span className="text-sm text-muted-foreground">{active.length} showing</span>
-        </div>
+    <section className="grid gap-4">
+      <PageHeader title="Announcements" meta={`${active.length} showing`}>
         <FormDialog
           trigger={<Button size="sm">Post an announcement</Button>}
           title="Post an announcement"
@@ -40,7 +35,7 @@ export default async function PlatformAnnouncementsPage() {
             </select>
           </Field>
         </FormDialog>
-      </div>
+      </PageHeader>
 
       {active.length === 0 ? (
         <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Nothing showing to firms right now.</p>

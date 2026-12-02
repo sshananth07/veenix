@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { LifeBuoy } from "lucide-react";
 import type { PlatformTicketSummaryDto } from "@veenix/shared";
 import { TicketStatusBadge } from "@/components/support/TicketStatusBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 
@@ -13,11 +13,7 @@ export default async function PlatformTicketsPage() {
   const open = tickets.filter((t) => t.status === "open").length;
   return (
     <section className="grid gap-4">
-      <div className="flex items-center gap-3">
-        <LifeBuoy className="h-5 w-5 text-primary" />
-        <h1 className="text-2xl font-semibold tracking-tight">Tickets</h1>
-        <span className="text-sm text-muted-foreground">{open} open of {tickets.length}</span>
-      </div>
+      <PageHeader title="Tickets" meta={`${open} open of ${tickets.length}`} />
       {tickets.length === 0 ? (
         <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">No firm has reported a problem yet.</p>
       ) : (

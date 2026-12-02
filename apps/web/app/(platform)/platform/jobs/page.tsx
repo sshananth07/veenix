@@ -1,8 +1,8 @@
-import { ListRestart } from "lucide-react";
 import type { FailedJobDto } from "@veenix/shared";
 import { retryJob } from "@/actions/platform";
 import { ActionButton } from "@/components/ActionButton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 
@@ -12,11 +12,7 @@ export default async function PlatformJobsPage() {
   const jobs = await platformApi<FailedJobDto[]>("/jobs");
   return (
     <section className="grid gap-4">
-      <div className="flex items-center gap-3">
-        <ListRestart className="h-5 w-5 text-primary" />
-        <h1 className="text-2xl font-semibold tracking-tight">Failed jobs</h1>
-        <span className="text-sm text-muted-foreground">{jobs.length}</span>
-      </div>
+      <PageHeader title="Failed jobs" count={jobs.length} />
       <p className="text-xs text-muted-foreground">Background work that gave up after its retries. Retry runs a job once more; if it fails again it comes back here with the new error.</p>
       {jobs.length === 0 ? (
         <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">No failed jobs.</p>

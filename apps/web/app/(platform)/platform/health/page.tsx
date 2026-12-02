@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Activity } from "lucide-react";
 import type { ServiceHealthDto } from "@veenix/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 
@@ -19,14 +19,9 @@ export default async function PlatformHealthPage() {
   const down = services.filter((s) => !s.up);
   return (
     <section className="grid gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Activity className="h-5 w-5 text-primary" />
-          <h1 className="text-2xl font-semibold tracking-tight">Service health</h1>
-          <span className="text-sm text-muted-foreground">{down.length ? `${down.length} down` : "All up"}, checked {formatDateTime(at)}</span>
-        </div>
+      <PageHeader title="Service health" meta={`${down.length ? `${down.length} down` : "All up"}, checked ${formatDateTime(at)}`}>
         <Button asChild size="sm" variant="outline"><Link href="/platform/health" prefetch={false}>Check again</Link></Button>
-      </div>
+      </PageHeader>
       <p className="text-xs text-muted-foreground">
         Required services decide what public /v1/health answers: an uptime monitor watching it emails you when one goes down and when it recovers.
       </p>
