@@ -13,6 +13,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
       <header className="border-b bg-card">
         <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-5 px-6">
           <span className="text-xl font-bold tracking-tight text-primary">Veenix Platform</span>
+          <nav className="flex gap-4 text-sm font-medium">
+            <Link href="/platform" className="text-muted-foreground hover:text-foreground">Firms</Link>
+            <Link href="/platform/tickets" className="text-muted-foreground hover:text-foreground">Tickets</Link>
+          </nav>
           {me.memberships.length > 0 && <Link href="/" className="ml-auto text-sm font-medium text-muted-foreground hover:text-foreground">Back to Veenix</Link>}
         </div>
       </header>

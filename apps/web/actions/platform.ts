@@ -15,3 +15,9 @@ export const onboardFirm = async (formData: FormData) =>
 export const resendOwnerInvite = async (orgId: string) => done(platformAction(`/firms/${orgId}/resend-invite`, { method: "POST" }));
 export const suspendFirm = async (orgId: string) => done(platformAction(`/firms/${orgId}/suspend`, { method: "POST" }));
 export const reactivateFirm = async (orgId: string) => done(platformAction(`/firms/${orgId}/reactivate`, { method: "POST" }));
+
+export async function replyAsPlatform(orgId: string, id: string, formData: FormData): Promise<ActionResult> {
+  const r = await platformAction(`/firms/${orgId}/tickets/${id}/messages`, { method: "POST", body: { body: str(formData, "body"), status: str(formData, "status") } });
+  revalidatePath("/platform/tickets", "layout");
+  return r;
+}

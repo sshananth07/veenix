@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { setUser } from "../common/context";
+import { Types } from "mongoose";
+import { runWithCtx, setUser } from "../common/context";
 import { env } from "../config/env";
 import { JobModel } from "../jobs/job.model";
+import { OrgModel } from "../orgs/org.model";
+import { PlatformTicketsController } from "../platform/tickets.controller";
+import { UserModel } from "../users/user.model";
 import { asOrg, newId } from "../../test/ctx";
 import { TicketModel } from "./ticket.model";
 import { TicketsService } from "./tickets.service";
@@ -60,5 +64,60 @@ describe("TicketsService", () => {
     expect((await asMember(() => tickets.get(first.id))).messages).toHaveLength(4);
     expect((await opsMails(/Reply on TKT-0001/)).length).toBeGreaterThanOrEqual(3);
     await expect(asMember(() => tickets.reply(first.id, "sneaky"), other)).rejects.toThrow("Ticket not found");
+  });
+});
+
+describe("Platform ticket inbox", () => {
+  const operator = { id: newId(), email: "op@veenix.my", name: "Op", platformRole: "superadmin" as const };
+  const asOperator = <T>(fn: () => Promise<T>) => runWithCtx(undefined as never, async () => { setUser(operator); return fn(); });
+  const inbox = new PlatformTicketsController(tickets);
+  const a = newId(), b = newId(), raiser = newId();
+  const raiserMails = () => JobModel.find({ type: "mail.send", "payload.to": "raiser@firm.my" }).lean();
+  const firstOf = async (o: Types.ObjectId) => new Types.ObjectId((await asOrg(o, () => tickets.list()))[0].id);
+
+  it("lists every firm's tickets with the firm's name, open ones first", async () => {
+    await OrgModel.create([{ _id: a, companyName: "Alpha Reno", createdBy: operator.id }, { _id: b, companyName: "Beta Build", createdBy: operator.id }]);
+    await UserModel.create({ _id: raiser, authSubject: "rina", email: "raiser@firm.my", name: "Rina" });
+    const raise = (o: Types.ObjectId, d: string) => asOrg(o, async () => {
+      setUser({ id: raiser, email: "raiser@firm.my", name: "Rina", platformRole: null });
+      return tickets.create({ description: d, page: "/", source: "app", conversationId: null });
+    }, { userId: raiser });
+    const old = await raise(a, "Old and resolved");
+    await asOrg(a, () => TicketModel.updateOne({ _id: old.id }, { $set: { status: "resolved" } }));
+    await raise(a, "Alpha problem");
+    await raise(b, "Beta problem");
+
+    const list = (await asOperator(() => inbox.inbox())).filter((t) => [String(a), String(b)].includes(t.orgId));
+    expect(list.map((t) => t.title)).toEqual(["Beta problem", "Alpha problem", "Old and resolved"]);
+    expect(list[0]).toMatchObject({ companyName: "Beta Build", raisedByName: "Rina", status: "open" });
+  });
+
+  it("a platform reply sets the status, mails the raiser and shows on the firm's side", async () => {
+    const id = await firstOf(b);
+    await asOperator(() => inbox.reply(b, id, { body: "  Fixed, please retry  ", status: "waiting" }));
+    const seen = await asOrg(b, () => tickets.get(id));
+    expect(seen.status).toBe("waiting");
+    expect(seen.messages.at(-1)).toMatchObject({ side: "platform", authorName: "Op", body: "Fixed, please retry" });
+    expect((await raiserMails()).map((m) => (m.payload as { subject: string }).subject)).toEqual([expect.stringMatching(/^TKT-0001: the Veenix team replied/)]);
+    expect(await asOperator(() => inbox.get(b, id))).toMatchObject({ companyName: "Beta Build", orgId: String(b), status: "waiting" });
+  });
+
+  it("a status-only change adds no message and still mails; no change at all is refused", async () => {
+    const id = await firstOf(b);
+    await asOperator(() => inbox.reply(b, id, { body: "", status: "resolved" }));
+    const seen = await asOrg(b, () => tickets.get(id));
+    expect(seen.status).toBe("resolved");
+    expect(seen.messages).toHaveLength(2);
+    expect(await raiserMails()).toHaveLength(2);
+    await expect(asOperator(() => inbox.reply(b, id, { body: "", status: "resolved" }))).rejects.toThrow("Write a reply or change the status");
+  });
+
+  it("another firm's ticket is not found; a deleted raiser gets no mail", async () => {
+    const id = await firstOf(b);
+    await expect(asOperator(() => inbox.reply(a, id, { body: "wrong firm", status: "waiting" }))).rejects.toThrow("Ticket not found");
+    await UserModel.deleteOne({ _id: raiser });
+    await asOperator(() => inbox.reply(b, id, { body: "Anyone there?", status: "waiting" }));
+    expect((await asOrg(b, () => tickets.get(id))).status).toBe("waiting");
+    expect(await raiserMails()).toHaveLength(2);
   });
 });

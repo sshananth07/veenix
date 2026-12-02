@@ -2,14 +2,15 @@ import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import type { TicketDto, TicketSummaryDto } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
-import { notFound } from "../common/errors";
+import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
 import { env } from "../config/env";
 import { nextCode } from "../counters/counters";
 import { JobModel } from "../jobs/job.model";
 import { changed } from "../live/live";
-import { mailOps } from "../mail/mail";
+import { mailOps, queueMail } from "../mail/mail";
 import { OrgModel } from "../orgs/org.model";
+import { UserModel } from "../users/user.model";
 import { TicketModel, type Ticket } from "./ticket.model";
 
 const DAY_MS = 86_400_000;
@@ -18,7 +19,7 @@ const firstLine = (s: string) => s.split("\n")[0].slice(0, 120);
 function summary(t: Ticket): TicketSummaryDto {
   return {
     id: String(t._id), number: t.number, title: firstLine(t.messages[0]?.body ?? ""), status: t.status, source: t.source,
-    createdAt: t.createdAt, lastMessageAt: t.messages.at(-1)?.at ?? t.createdAt,
+    raisedByName: t.raisedByName, createdAt: t.createdAt, lastMessageAt: t.messages.at(-1)?.at ?? t.createdAt,
   };
 }
 
@@ -36,7 +37,7 @@ export class TicketsService {
         context: { page: input.page, appVersion: env.APP_VERSION, failedJobs: failed.map((j) => ({ type: j.type, lastError: j.lastError, at: j.updatedAt })) },
         messages: [{ side: "firm", authorId: u.id, authorName: u.name, body }],
       }]);
-      await this.tellOps(`New ticket ${t.number}`, t.number, body);
+      await this.tellOps(`New ticket ${t.number}`, t, body);
       changed({ kind: "ticket", id: String(t._id) });
       return t;
     });
@@ -52,7 +53,6 @@ export class TicketsService {
     if (!t) throw notFound("Ticket");
     return {
       ...summary(t),
-      raisedByName: t.raisedByName,
       context: {
         page: t.context?.page ?? "",
         appVersion: t.context?.appVersion ?? "",
@@ -72,14 +72,41 @@ export class TicketsService {
         { new: true },
       ).lean();
       if (!t) throw notFound("Ticket");
-      await this.tellOps(`Reply on ${t.number}`, t.number, body.trim());
+      await this.tellOps(`Reply on ${t.number}`, t, body.trim());
       changed({ kind: "ticket", id: String(t._id) });
     });
   }
 
-  private async tellOps(subject: string, number: string, body: string) {
+  /**
+   * The operator's answer, run inside the firm through asPlatform. It sets waiting or resolved only.
+   * The raiser is mailed even for a status-only change, so a resolved ticket never goes unnoticed.
+   */
+  async platformReply(id: Types.ObjectId | string, input: { body: string; status: "waiting" | "resolved" }) {
+    const u = currentUser(), body = input.body.trim();
+    await tx(async () => {
+      const t = await TicketModel.findById(id).lean();
+      if (!t) throw notFound("Ticket");
+      if (!body && t.status === input.status) throw rule("Write a reply or change the status");
+      await TicketModel.updateOne({ _id: id }, {
+        $set: { status: input.status },
+        ...(body && { $push: { messages: { side: "platform", authorId: u.id, authorName: u.name, body } } }),
+      });
+      const raiser = await UserModel.findById(t.raisedBy).select("email").lean();
+      if (raiser) {
+        const what = input.status === "resolved" ? "resolved" : "waiting on you";
+        await queueMail({
+          to: raiser.email,
+          subject: `${t.number}: ${body ? "the Veenix team replied" : `marked ${what}`}`,
+          text: `${body ? `${body}\n\n` : ""}Your ticket ${t.number} is ${what}.\n\nOpen it: ${env.WEB_ORIGIN}/support/${id}`,
+        });
+      }
+      changed({ kind: "ticket", id: String(id) });
+    });
+  }
+
+  private async tellOps(subject: string, t: { _id: unknown; number: string }, body: string) {
     const org = await OrgModel.findById(ctx().orgId).select("companyName").lean();
     const who = currentUser().name || currentUser().email;
-    await mailOps(`${subject} from ${org?.companyName ?? "a firm"}`, `${number}, from ${who}:\n\n${body}\n\nOpen the platform: ${env.WEB_ORIGIN}/platform`);
+    await mailOps(`${subject} from ${org?.companyName ?? "a firm"}`, `${t.number}, from ${who}:\n\n${body}\n\nOpen it: ${env.WEB_ORIGIN}/platform/tickets/${ctx().orgId}/${t._id}`);
   }
 }

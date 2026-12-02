@@ -204,12 +204,14 @@ export interface PlatformFirmDto {
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
 export type TicketStatus = "open" | "waiting" | "resolved";
-export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; createdAt: Date; lastMessageAt: Date }
+export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; createdAt: Date; lastMessageAt: Date }
 export interface TicketDto extends TicketSummaryDto {
-  raisedByName: string;
   context: { page: string; appVersion: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };
   messages: { side: "firm" | "platform"; authorName: string; body: string; at: Date }[];
 }
+/** A ticket as the platform operator sees it, with the firm it came from. */
+export type PlatformTicketSummaryDto = TicketSummaryDto & { orgId: Id; companyName: string };
+export type PlatformTicketDto = TicketDto & { orgId: Id; companyName: string };
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }
 export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: Date; createdAt: Date }
 
