@@ -5,14 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
+import { SERVICE_NAME } from "@/lib/platform";
 import { formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-
-const NAME: Record<string, string> = {
-  mongo: "Database (MongoDB)", valkey: "Cache and queue (Valkey)", storage: "File storage", mail: "Mail", jobs: "Job queue",
-  cron: "Daily cron", search: "Search index", openai: "OpenAI", whatsapp: "WhatsApp",
-};
 
 export default async function PlatformHealthPage() {
   const [services, at] = [await platformApi<ServiceHealthDto[]>("/health"), new Date()];
@@ -38,7 +34,7 @@ export default async function PlatformHealthPage() {
             {services.map((s) => (
               <TableRow key={s.service}>
                 <TableCell>
-                  <span className="font-medium">{NAME[s.service] ?? s.service}</span>
+                  <span className="font-medium">{SERVICE_NAME[s.service] ?? s.service}</span>
                   {s.required && <span className="ml-2 text-xs text-muted-foreground">Required</span>}
                 </TableCell>
                 <TableCell><Badge variant={s.up ? "success" : s.required ? "destructive" : "warning"}>{s.up ? "Up" : "Down"}</Badge></TableCell>

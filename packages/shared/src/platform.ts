@@ -1,0 +1,78 @@
+import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto } from "./dto";
+import { formatRelative } from "./format";
+import { mytMonth, toDateInput } from "./time";
+
+const DAY = 86_400_000;
+
+export const setupDone = (setup: PlatformFirmDto["setup"]) => Object.values(setup).filter(Boolean).length;
+
+/**
+ * The month's running AI spend across firms, one entry per Malaysian day. Days after today carry a straight
+ * line from today's total to the month-end projection, so the chart shows where the month is heading.
+ */
+export function cumulativeSpend(usage: PlatformUsageDto, now: Date = new Date()) {
+  const [y, m] = usage.month.split("-").map(Number);
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const today = usage.month === mytMonth(now) ? Number(toDateInput(now).slice(8)) : length;
+  const perDay = new Map<string, number>();
+  for (const f of usage.firms) for (const d of f.byDay) perDay.set(d.day, (perDay.get(d.day) ?? 0) + d.micros);
+
+  const days: { day: string; micros: number; projected: boolean }[] = [];
+  let total = 0;
+  for (let d = 1; d <= length; d++) {
+    const day = `${usage.month}-${String(d).padStart(2, "0")}`;
+    if (d <= today) {
+      total += perDay.get(day) ?? 0;
+      days.push({ day, micros: total, projected: false });
+    } else {
+      days.push({ day, micros: Math.round(total + ((usage.projectedMicros - total) * (d - today)) / (length - today)), projected: true });
+    }
+  }
+  return days;
+}
+
+export type PlatformAlert = { tone: "red" | "amber" | "indigo" | "grey"; title: string; meta: string; href: string };
+
+const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** What needs the operator, most urgent kind first, at most six. Each item links to where it's fixed. */
+export function platformAlerts(x: {
+  tickets: PlatformTicketSummaryDto[]; jobs: FailedJobDto[]; usage: PlatformUsageDto; firms: PlatformFirmDto[]; now?: Date;
+}): PlatformAlert[] {
+  const now = x.now ?? new Date();
+  const older = (d: Date | string, days: number) => now.getTime() - new Date(d).getTime() > days * DAY;
+  const since = (d: Date | string) => formatRelative(d, now).toLowerCase();
+  const alerts: PlatformAlert[] = [];
+
+  for (const t of x.tickets.filter((t) => t.status === "open" && older(t.lastMessageAt, 1))) {
+    alerts.push({ tone: "amber", title: `${t.number} is waiting on you`, meta: `${t.companyName} · last message ${since(t.lastMessageAt)}`, href: `/platform/tickets/${t.orgId}/${t.id}` });
+  }
+
+  // One line per job type: eleven failures of one job are one problem, and shouldn't push everything else off the list.
+  const byType = new Map<string, FailedJobDto[]>();
+  for (const j of x.jobs) byType.set(j.type, [...(byType.get(j.type) ?? []), j]);
+  for (const [type, jobs] of byType) {
+    const latest = jobs.reduce((a, b) => (new Date(b.failedAt) > new Date(a.failedAt) ? b : a));
+    alerts.push({ tone: "red", title: `${n(jobs.length, `${type} job`)} failed`, meta: `Latest: ${latest.companyName} · ${since(latest.failedAt)}`, href: "/platform/jobs" });
+  }
+
+  for (const f of x.usage.firms.filter((f) => f.allowancePct >= 80)) {
+    const stopped = f.allowancePct >= 100;
+    alerts.push({
+      tone: stopped ? "red" : "amber", title: `${f.companyName} is at ${f.allowancePct}% of its AI allowance`,
+      meta: stopped ? "VeenBot has stopped for this firm until next month" : "VeenBot stops at 100%", href: "/platform/usage",
+    });
+  }
+
+  for (const f of x.firms.filter((f) => f.state === "invited" && older(f.createdAt, 7))) {
+    alerts.push({ tone: "indigo", title: `${f.companyName} hasn't accepted its invite`, meta: `Owner invited ${since(f.createdAt)}`, href: "/platform/firms" });
+  }
+
+  for (const f of x.firms.filter((f) => f.state === "active" && (!f.lastActivityAt || older(f.lastActivityAt, 14)))) {
+    alerts.push(f.lastActivityAt
+      ? { tone: "grey", title: `${f.companyName} has gone quiet`, meta: `Last activity ${since(f.lastActivityAt)}`, href: "/platform/firms" }
+      : { tone: "grey", title: `${f.companyName} has done nothing yet`, meta: `No activity since onboarding · ${setupDone(f.setup)} of 5 setup steps`, href: "/platform/firms" });
+  }
+
+  return alerts.slice(0, 6);
+}

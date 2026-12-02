@@ -7,11 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
+import { usd } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(2)}`;
 const usdInput = (micros: number | null) => (micros == null ? "" : (micros / 1_000_000).toFixed(2));
 const tokens = (n: number) => formatNumber(n, 0);
 
