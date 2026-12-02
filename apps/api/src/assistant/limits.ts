@@ -5,7 +5,8 @@ import { mytMonth, mytStartOfMonth } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { redis } from "../common/redis";
 import { env } from "../config/env";
-import { queueMail } from "../mail/mail";
+import { mailOps, queueMail } from "../mail/mail";
+import { platformSettings } from "../ops/platform-settings.model";
 import { MembershipModel } from "../orgs/membership.model";
 import { OrgModel } from "../orgs/org.model";
 import { UserModel } from "../users/user.model";
@@ -64,6 +65,26 @@ export async function addSpend(orgId: string, micros: number, model: string, usa
   await redis.expire(month, MONTH_KEY_TTL);
   await AiUsageModel.create([{ orgId: new Types.ObjectId(orgId), model, micros, usage }]).catch((e) => log.warn(`Usage row not saved: ${e instanceof Error ? e.message : e}`));
   await warnOwners(orgId, total).catch((e) => log.warn(`Allowance warning not sent: ${e instanceof Error ? e.message : e}`));
+  await warnBudget(micros).catch((e) => log.warn(`Budget warning not sent: ${e instanceof Error ? e.message : e}`));
+}
+
+/**
+ * Once a month, at 80% of the OpenAI budget the operator set, tells ops. OpenAI has no API for the account's balance,
+ * so this compares Veenix's own estimates across every firm.
+ */
+async function warnBudget(micros: number) {
+  const month = mytMonth(), key = `openai:spend:${month}`;
+  const total = await redis.incrby(key, micros);
+  await redis.expire(key, MONTH_KEY_TTL);
+  const budget = (await platformSettings())?.openaiMonthlyBudgetMicros;
+  if (!budget || total < budget * WARN_AT) return;
+  if (!(await redis.set(`openai:warned:${month}`, "1", "EX", MONTH_KEY_TTL, "NX"))) return;
+  const usd = (n: number) => `US$${(n / 1e6).toFixed(2)}`;
+  const pct = Math.floor((total / budget) * 100);
+  await mailOps(
+    `OpenAI budget ${pct}% used this month`,
+    `Estimated AI spend this month is ${usd(total)}, ${pct}% of the ${usd(budget)} budget. Top up the OpenAI account before it runs out.\n\nSee usage: ${env.WEB_ORIGIN}/platform/usage`,
+  );
 }
 
 /** Once a month, at 80%, tells the firm's owners. The NX key makes it once, whichever call crosses the line. */

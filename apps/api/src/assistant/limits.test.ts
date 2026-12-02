@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
-import { mytStartOfMonth } from "@veenix/shared";
+import { mytMonth, mytStartOfMonth } from "@veenix/shared";
 import { redis } from "../common/redis";
+import { env } from "../config/env";
 import { JobModel } from "../jobs/job.model";
 import { MembershipModel } from "../orgs/membership.model";
 import { OrgModel } from "../orgs/org.model";
+import { PlatformSettingsModel } from "../ops/platform-settings.model";
 import { UserModel } from "../users/user.model";
 import { asOrg, newId } from "../../test/ctx";
 import { accountRefused, addSpend, DAILY_SPEND_CAP_MICROS, LIMIT_MESSAGE, monthKey, monthUsagePct, OVER_ALLOWANCE, OVER_CAP, spendKey, spendLimit, sttCostMicros } from "./limits";
@@ -140,5 +142,30 @@ describe("monthly allowance", () => {
     const small = await firm();
     await asOrg(small, () => AiUsageModel.create([{ model: "m", micros: 999_999, usage }]));
     expect(await asOrg(small, () => monthUsagePct())).toBe(4);
+  });
+});
+
+describe("OpenAI budget warning", () => {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  const opsMails = () => JobModel.find({ type: "mail.send", "payload.subject": /OpenAI budget/ }).lean();
+
+  it("tells ops once a month when tracked spend reaches 80% of the budget, and not without a budget", async () => {
+    env.OPS_ALERT_EMAIL = "ops@veenix.my";
+    await redis.del(`openai:spend:${mytMonth()}`, `openai:warned:${mytMonth()}`);
+    const org = newId();
+    await OrgModel.create({ _id: org, companyName: "Budget Reno", createdBy: newId() });
+    await PlatformSettingsModel.deleteMany({});
+    await asOrg(org, () => addSpend(String(org), 90_000_000, "gpt-test", usage));
+    expect(await opsMails()).toHaveLength(0); // no budget set
+
+    await redis.del(`openai:spend:${mytMonth()}`);
+    await PlatformSettingsModel.create({ key: "global", openaiMonthlyBudgetMicros: 100_000_000 });
+    await asOrg(org, () => addSpend(String(org), 79_000_000, "gpt-test", usage));
+    expect(await opsMails()).toHaveLength(0);
+    await asOrg(org, () => addSpend(String(org), 1_000_000, "gpt-test", usage));
+    await asOrg(org, () => addSpend(String(org), 5_000_000, "gpt-test", usage));
+    const mails = await opsMails();
+    expect(mails).toHaveLength(1);
+    expect((mails[0].payload as { text: string }).text).toContain("80%");
   });
 });

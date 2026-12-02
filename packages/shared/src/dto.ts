@@ -203,6 +203,16 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+/** Tokens and estimated spend (US$ millionths, from Veenix's price table) for a slice of a month. */
+export interface UsageTotals { micros: number; input: number; cached: number; output: number }
+/** This Malaysia month's AI use across firms, for the operator only. */
+export interface PlatformUsageDto {
+  month: string; total: UsageTotals; projectedMicros: number; budgetMicros: number | null; budgetPct: number | null;
+  firms: (UsageTotals & {
+    orgId: Id; companyName: string; allowanceMicros: number; allowancePct: number;
+    byDay: { day: string; micros: number }[]; byModel: (UsageTotals & { model: string })[];
+  })[];
+}
 /** A firm's AI use this month as a whole percent of its allowance. Firms never see money or tokens. */
 export interface AiUsageDto { pct: number }
 export type TicketStatus = "open" | "waiting" | "resolved";

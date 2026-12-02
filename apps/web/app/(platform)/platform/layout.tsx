@@ -16,6 +16,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
           <nav className="flex gap-4 text-sm font-medium">
             <Link href="/platform" className="text-muted-foreground hover:text-foreground">Firms</Link>
             <Link href="/platform/tickets" className="text-muted-foreground hover:text-foreground">Tickets</Link>
+            <Link href="/platform/usage" className="text-muted-foreground hover:text-foreground">Usage</Link>
           </nav>
           {me.memberships.length > 0 && <Link href="/" className="ml-auto text-sm font-medium text-muted-foreground hover:text-foreground">Back to Veenix</Link>}
         </div>

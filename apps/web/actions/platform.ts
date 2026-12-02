@@ -21,3 +21,19 @@ export async function replyAsPlatform(orgId: string, id: string, formData: FormD
   revalidatePath("/platform/tickets", "layout");
   return r;
 }
+
+// US$ typed on the platform, sent as millionths. A blank or invalid amount goes through as NaN for the API to refuse.
+const usdMicros = (formData: FormData, key: string) => Math.round(Number(str(formData, key) || NaN) * 1_000_000);
+
+export async function setFirmAllowance(orgId: string, formData: FormData): Promise<ActionResult> {
+  const r = await platformAction(`/firms/${orgId}/allowance`, { method: "PATCH", body: { allowanceMicros: usdMicros(formData, "allowance") } });
+  revalidatePath("/platform/usage");
+  return r;
+}
+
+export async function setOpenAiBudget(formData: FormData): Promise<ActionResult> {
+  const budget = str(formData, "budget") === "" ? null : usdMicros(formData, "budget");
+  const r = await platformAction("/settings", { method: "PATCH", body: { openaiMonthlyBudgetMicros: budget } });
+  revalidatePath("/platform/usage");
+  return r;
+}
