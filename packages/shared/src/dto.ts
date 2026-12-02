@@ -203,6 +203,10 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+/** A banner a member sees on every page until the operator clears it. */
+export interface AnnouncementDto { id: Id; text: string; createdAt: Date }
+/** companyName is null for an announcement to every firm. */
+export interface PlatformAnnouncementDto extends AnnouncementDto { orgId: Id | null; companyName: string | null; clearedAt: Date | null }
 /** A background job that gave up, as the platform lists it. No payload: it can hold client details. */
 export interface FailedJobDto { id: Id; orgId: Id; companyName: string; type: string; attempts: number; lastError: string | null; failedAt: Date }
 /** One service on the platform health page. Public /health shows none of this, only whether the required ones are up. */

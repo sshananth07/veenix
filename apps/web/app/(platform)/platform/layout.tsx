@@ -18,6 +18,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
             <Link href="/platform/tickets" className="text-muted-foreground hover:text-foreground">Tickets</Link>
             <Link href="/platform/usage" className="text-muted-foreground hover:text-foreground">Usage</Link>
             <Link href="/platform/jobs" className="text-muted-foreground hover:text-foreground">Jobs</Link>
+            <Link href="/platform/announcements" className="text-muted-foreground hover:text-foreground">Announcements</Link>
             <Link href="/platform/health" className="text-muted-foreground hover:text-foreground">Health</Link>
           </nav>
           {me.memberships.length > 0 && <Link href="/" className="ml-auto text-sm font-medium text-muted-foreground hover:text-foreground">Back to Veenix</Link>}

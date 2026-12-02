@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { objectId } from "./common";
 import { createOrgInput } from "./org";
 
 export const onboardFirmInput = createOrgInput.extend({
@@ -13,3 +14,10 @@ export const allowanceInput = z.strictObject({ allowanceMicros: micros });
 export const platformSettingsInput = z.strictObject({ openaiMonthlyBudgetMicros: micros.nullable() });
 export type AllowanceInput = z.infer<typeof allowanceInput>;
 export type PlatformSettingsInput = z.infer<typeof platformSettingsInput>;
+
+/** A banner for every firm (orgId null) or one firm. Plain text. */
+export const announcementInput = z.strictObject({
+  text: z.string().trim().min(1, "Write the announcement").max(500, "Keep it under 500 characters"),
+  orgId: objectId.nullable().default(null),
+});
+export type AnnouncementInput = z.infer<typeof announcementInput>;

@@ -43,3 +43,15 @@ export async function retryJob(orgId: string, id: string): Promise<ActionResult>
   revalidatePath("/platform/jobs");
   return r;
 }
+
+export async function postAnnouncement(formData: FormData): Promise<ActionResult> {
+  const r = await platformAction("/announcements", { method: "POST", body: { text: str(formData, "text"), orgId: str(formData, "orgId") || null } });
+  revalidatePath("/platform/announcements");
+  return r;
+}
+
+export async function clearAnnouncement(id: string): Promise<ActionResult> {
+  const r = await platformAction(`/announcements/${id}/clear`, { method: "POST" });
+  revalidatePath("/platform/announcements");
+  return r;
+}
