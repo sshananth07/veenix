@@ -1,7 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { platformAction } from "@/lib/api";
+import { ORG_COOKIE } from "@/lib/session";
 import { str, type ActionResult } from "@/lib/actionResult";
 
 async function done(r: Promise<ActionResult>) {
@@ -54,4 +57,21 @@ export async function clearAnnouncement(id: string): Promise<ActionResult> {
   const r = await platformAction(`/announcements/${id}/clear`, { method: "POST" });
   revalidatePath("/platform/announcements");
   return r;
+}
+
+const orgCookie = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" } as const;
+
+/** Starts a one-hour read-only session in the firm and opens its app. */
+export async function startViewAs(orgId: string): Promise<ActionResult> {
+  const r = await platformAction(`/firms/${orgId}/view-as`, { method: "POST" });
+  if (!r.ok) return r;
+  (await cookies()).set(ORG_COOKIE, orgId, orgCookie);
+  redirect("/");
+}
+
+export async function exitViewAs(orgId: string): Promise<ActionResult> {
+  const r = await platformAction(`/firms/${orgId}/view-as`, { method: "DELETE" });
+  if (!r.ok) return r;
+  (await cookies()).delete(ORG_COOKIE);
+  redirect("/platform");
 }

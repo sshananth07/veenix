@@ -194,6 +194,8 @@ export interface OrgDto {
 export interface MeDto {
   user: { id: Id; name: string; email: string; platformRole: "superadmin" | null; avatarUrl: string | null };
   memberships: { orgId: Id; companyName: string; role: Role }[];
+  /** A superadmin's live read-only view-as session (AD-5), or null. */
+  viewAs: { orgId: Id; companyName: string; expiresAt: Date } | null;
   /** Organizations the user still belongs to that are suspended or being deleted. */
   inactiveOrgs: { orgId: Id; companyName: string }[];
 }

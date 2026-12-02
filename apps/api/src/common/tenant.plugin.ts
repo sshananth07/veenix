@@ -1,6 +1,6 @@
 import { Schema, Types } from "mongoose";
 import { ctx } from "./context";
-import { forbidden } from "./errors";
+import { forbidden, readOnly } from "./errors";
 
 export const orgIdField = { type: Schema.Types.ObjectId, required: true, immutable: true } as const;
 
@@ -17,6 +17,10 @@ export function findSub<T extends { _id?: unknown }>(items: T[], id: Types.Objec
   const target = String(id);
   return items.find((i) => String(i._id) === target);
 }
+
+const WRITE_OPS = [
+  "deleteMany", "deleteOne", "findOneAndDelete", "findOneAndReplace", "findOneAndUpdate", "replaceOne", "updateMany", "updateOne",
+] as const;
 
 const QUERY_OPS = [
   "countDocuments", "deleteMany", "deleteOne", "distinct", "find", "findOne", "findOneAndDelete",
@@ -36,6 +40,15 @@ export function tenantPlugin(schema: Schema, opts: { projectField?: "_id" | "pro
     if (opts.projectField && c.projectScope !== "all") filter[opts.projectField] = { $in: c.projectScope };
     return filter;
   };
+
+  // A view-as session must never change firm data, whichever code path tries (AD-5). The guard refuses non-GET
+  // requests first; this catches a read handler that writes.
+  const refuseInReadOnly = () => {
+    if (ctx().readOnly) throw readOnly();
+  };
+  schema.pre([...WRITE_OPS], refuseInReadOnly);
+  schema.pre("deleteOne", { document: true, query: false }, refuseInReadOnly);
+  schema.pre("save", refuseInReadOnly);
 
   schema.pre([...QUERY_OPS], function () {
     this.and([scope()]);

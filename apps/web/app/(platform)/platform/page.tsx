@@ -1,6 +1,6 @@
 import { Building2, Check, Minus } from "lucide-react";
 import type { PlatformFirmDto } from "@veenix/shared";
-import { onboardFirm, reactivateFirm, resendOwnerInvite, suspendFirm } from "@/actions/platform";
+import { onboardFirm, reactivateFirm, resendOwnerInvite, startViewAs, suspendFirm } from "@/actions/platform";
 import { ActionButton } from "@/components/ActionButton";
 import { FormDialog } from "@/components/FormDialog";
 import { Badge } from "@/components/ui/badge";
@@ -94,6 +94,7 @@ export default async function PlatformPage() {
                 <TableCell><Setup setup={f.setup} /></TableCell>
                 <TableCell>
                   <div className="flex flex-col items-end gap-2">
+                    <ActionButton size="sm" variant="outline" action={startViewAs.bind(null, f.id)} pendingLabel="Opening...">View as</ActionButton>
                     {f.state === "invited" && <ActionButton size="sm" variant="outline" action={resendOwnerInvite.bind(null, f.id)} pendingLabel="Sending...">Resend invite</ActionButton>}
                     {(f.state === "active" || f.state === "invited") && (
                       <FormDialog

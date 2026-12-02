@@ -44,10 +44,16 @@ export async function apiRaw<T>(path: string, init: { method?: string; body?: un
   return data as T;
 }
 
-export const requireOrg = cache(async (): Promise<{ me: MeDto; orgId: string; role: Role }> => {
+/**
+ * The firm this request acts in. A membership always wins; otherwise a superadmin's live view-as session opens that
+ * firm read-only, as its owner sees it (the API enforces the read-only part).
+ */
+export const requireOrg = cache(async (): Promise<{ me: MeDto; orgId: string; role: Role; readOnly: boolean }> => {
   const me = await apiRaw<MeDto>("/me");
-  if (me.memberships.length === 0) redirect(me.inactiveOrgs.length ? "/suspended" : "/onboarding");
   const chosen = (await cookies()).get(ORG_COOKIE)?.value;
-  const m = me.memberships.find((x) => x.orgId === chosen) ?? me.memberships[0];
-  return { me, orgId: m.orgId, role: m.role };
+  const member = me.memberships.find((x) => x.orgId === chosen);
+  if (member) return { me, orgId: member.orgId, role: member.role, readOnly: false };
+  if (me.viewAs && (chosen === me.viewAs.orgId || me.memberships.length === 0)) return { me, orgId: me.viewAs.orgId, role: "owner", readOnly: true };
+  if (me.memberships.length === 0) redirect(me.inactiveOrgs.length ? "/suspended" : "/onboarding");
+  return { me, orgId: me.memberships[0].orgId, role: me.memberships[0].role, readOnly: false };
 });

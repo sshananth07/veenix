@@ -42,4 +42,24 @@ describe("tenantPlugin", () => {
   it("blocks bulk helpers that would skip the filter", async () => {
     await expect(asOrg(orgA, () => Thing.insertMany([{ projectId: p1 }]))).rejects.toThrow("not allowed");
   });
+
+  it("in a read-only view, reads work and every write is refused", async () => {
+    const [kept] = await asOrg(orgA, () => Thing.create([{ projectId: p1, name: "Kept" }]));
+    const ro = <T>(fn: () => Promise<T>) => asOrg(orgA, fn, { readOnly: true });
+    expect((await ro(() => Thing.findById(kept._id).lean()))!.name).toBe("Kept");
+    expect(await ro(() => Thing.countDocuments())).toBeGreaterThan(0);
+    const writes: (() => Promise<unknown>)[] = [
+      () => Thing.create([{ projectId: p1, name: "New" }]),
+      async () => { const d = await Thing.findById(kept._id); d!.name = "Changed"; return d!.save(); },
+      () => Thing.updateOne({ _id: kept._id }, { $set: { name: "Changed" } }),
+      () => Thing.updateMany({}, { $set: { name: "Changed" } }),
+      () => Thing.findOneAndUpdate({ _id: kept._id }, { $set: { name: "Changed" } }),
+      () => Thing.replaceOne({ _id: kept._id }, { projectId: p1, name: "Changed" }),
+      () => Thing.deleteOne({ _id: kept._id }),
+      () => Thing.deleteMany({}),
+      () => Thing.findOneAndDelete({ _id: kept._id }),
+    ];
+    for (const w of writes) await expect(ro(w)).rejects.toMatchObject({ code: "READ_ONLY" });
+    expect((await asOrg(orgA, () => Thing.findById(kept._id).lean()))!.name).toBe("Kept");
+  });
 });

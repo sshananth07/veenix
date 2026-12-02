@@ -5,6 +5,7 @@ import type { InvitationDto, MeDto, MemberDto, OrgDto, Role } from "@veenix/shar
 import { ctx, currentUser } from "../common/context";
 import { forbidden, notFound, orgInactive, rule } from "../common/errors";
 import { tx } from "../common/tx";
+import { viewAsOf } from "../auth/view-as";
 import { audit } from "../audit/audit";
 import { env } from "../config/env";
 import { queueMail } from "../mail/mail";
@@ -37,6 +38,7 @@ export class OrgsService {
     ]);
     const avatarUrl = stored?.avatarKey ? await downloadUrl(stored.avatarKey, "avatar", true, 3_600) : null;
     return {
+      viewAs: u.platformRole === "superadmin" ? await viewAsOf(u.id) : null,
       user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole, avatarUrl },
       memberships: orgs.filter((o) => o.status === "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
       inactiveOrgs: orgs.filter((o) => o.status !== "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName })),

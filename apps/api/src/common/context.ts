@@ -11,6 +11,8 @@ export interface RequestContext {
   projectScope: ProjectScope;
   inTx: boolean;
   afterCommit: (() => unknown)[];
+  /** The platform operator's view-as session: firm data can be read, never written (AD-5). */
+  readOnly?: boolean;
 }
 
 export interface CurrentUser {
