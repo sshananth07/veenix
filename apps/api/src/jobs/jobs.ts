@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import type { Types } from "mongoose";
 import { waitUntil } from "@vercel/functions";
 import { ctx, runWithCtx, systemCtx } from "../common/context";
 import { afterCommit } from "../common/tx";
@@ -129,4 +130,21 @@ async function runBatch(max: number): Promise<number> {
     }
   }
   return ran;
+}
+
+/**
+ * Runs a failed job once more, now. Its attempts are raised to one short of its type's limit (never lowered), so the
+ * runner's usual give-up rule ends it after this one attempt. Returns "not_found" or "not_failed" when it can't.
+ */
+export async function retryFailed(id: Types.ObjectId, orgId: Types.ObjectId): Promise<"retried" | "not_found" | "not_failed"> {
+  const job = await JobModel.findOne({ _id: id, orgId }).select("type status attempts").lean();
+  if (!job) return "not_found";
+  const max = handlers.get(job.type as JobType)?.maxAttempts ?? 8;
+  const r = await JobModel.updateOne(
+    { _id: id, orgId, status: "failed" },
+    { $set: { status: "pending", runAt: new Date(), lockedUntil: null, attempts: Math.max(job.attempts, max - 1) } },
+  );
+  if (!r.modifiedCount) return "not_failed";
+  kick();
+  return "retried";
 }

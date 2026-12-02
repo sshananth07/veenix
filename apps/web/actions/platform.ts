@@ -37,3 +37,9 @@ export async function setOpenAiBudget(formData: FormData): Promise<ActionResult>
   revalidatePath("/platform/usage");
   return r;
 }
+
+export async function retryJob(orgId: string, id: string): Promise<ActionResult> {
+  const r = await platformAction(`/firms/${orgId}/jobs/${id}/retry`, { method: "POST" });
+  revalidatePath("/platform/jobs");
+  return r;
+}

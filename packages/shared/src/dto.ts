@@ -203,6 +203,8 @@ export interface PlatformFirmDto {
   lastActivityAt: Date | null; ownerInvite: string | null; createdAt: Date;
   setup: { companyDetails: boolean; sstRate: boolean; vendor: boolean; lead: boolean; quotationSent: boolean };
 }
+/** A background job that gave up, as the platform lists it. No payload: it can hold client details. */
+export interface FailedJobDto { id: Id; orgId: Id; companyName: string; type: string; attempts: number; lastError: string | null; failedAt: Date }
 /** One service on the platform health page. Public /health shows none of this, only whether the required ones are up. */
 export interface ServiceHealthDto { service: string; up: boolean; required: boolean; detail: string }
 /** Tokens and estimated spend (US$ millionths, from Veenix's price table) for a slice of a month. */
