@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto } from "./dto";
-import { cumulativeSpend, platformAlerts, setupDone } from "./platform";
+import { cumulativeSpend, dailySeries, platformAlerts, setupDone } from "./platform";
 
 const now = new Date("2026-12-16T04:00:00Z"); // 16 Dec, noon in Malaysia
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -41,6 +41,22 @@ describe("cumulativeSpend", () => {
     const days = cumulativeSpend(usage({ month: "2026-11" }), now);
     expect(days).toHaveLength(30);
     expect(days.every((d) => !d.projected)).toBe(true);
+  });
+});
+
+describe("dailySeries", () => {
+  const byDay = usage().firms[0].byDay;
+
+  it("gives one value per day up to today, zero where nothing was spent", () => {
+    const series = dailySeries(byDay, "2026-12", now);
+    expect(series).toHaveLength(16);
+    expect(series[0]).toBe(10);
+    expect(series[1]).toBe(0);
+    expect(series[15]).toBe(7);
+  });
+
+  it("covers a past month whole", () => {
+    expect(dailySeries([], "2026-11", now)).toHaveLength(30);
   });
 });
 

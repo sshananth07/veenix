@@ -33,11 +33,14 @@ export function FormDialog({
   disabled = false,
   presentation = "dialog",
   defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
   uploadPurpose,
   perm,
   onSuccess,
 }: {
-  trigger: React.ReactNode;
+  /** Omit when `open` is controlled from outside, e.g. from a menu item. */
+  trigger?: React.ReactNode;
   title: string;
   description?: React.ReactNode;
   submitLabel?: string;
@@ -49,6 +52,9 @@ export function FormDialog({
   disabled?: boolean;
   presentation?: "dialog" | "drawer";
   defaultOpen?: boolean;
+  /** Controls the dialog from outside. Closing by Cancel, Escape or a save calls onOpenChange(false). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Uploads the form's files to storage first and sends their keys instead (Task 8.4). */
   uploadPurpose?: UploadPurpose;
   /** The permission the action needs: the whole dialog, trigger included, is hidden from roles without it. */
@@ -56,7 +62,12 @@ export function FormDialog({
   /** Runs after a successful save, e.g. to clear a form whose state lives outside the dialog. */
   onSuccess?: () => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [innerOpen, setInnerOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? innerOpen;
+  const setOpen = (next: boolean) => {
+    setInnerOpen(next);
+    onOpenChange?.(next);
+  };
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const allowed = useCan(perm);
@@ -110,7 +121,7 @@ export function FormDialog({
         if (!next) setError(null);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       {presentation === "drawer" ? (
         <DrawerContent>
           <div className="flex items-start justify-between gap-4 border-b px-6 py-5">

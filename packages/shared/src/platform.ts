@@ -6,14 +6,25 @@ const DAY = 86_400_000;
 
 export const setupDone = (setup: PlatformFirmDto["setup"]) => Object.values(setup).filter(Boolean).length;
 
+/** Days in a "YYYY-MM" month, and how many have started in Malaysia (all of them for a past month). */
+function monthSpan(month: string, now: Date) {
+  const [y, m] = month.split("-").map(Number);
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { length, today: month === mytMonth(now) ? Number(toDateInput(now).slice(8)) : length };
+}
+
+/** One firm's spend per day from the 1st to today, zero where nothing was spent, for a sparkline. */
+export function dailySeries(byDay: { day: string; micros: number }[], month: string, now: Date = new Date()) {
+  const perDay = new Map(byDay.map((d) => [d.day, d.micros]));
+  return Array.from({ length: monthSpan(month, now).today }, (_, i) => perDay.get(`${month}-${String(i + 1).padStart(2, "0")}`) ?? 0);
+}
+
 /**
  * The month's running AI spend across firms, one entry per Malaysian day. Days after today carry a straight
  * line from today's total to the month-end projection, so the chart shows where the month is heading.
  */
 export function cumulativeSpend(usage: PlatformUsageDto, now: Date = new Date()) {
-  const [y, m] = usage.month.split("-").map(Number);
-  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const today = usage.month === mytMonth(now) ? Number(toDateInput(now).slice(8)) : length;
+  const { length, today } = monthSpan(usage.month, now);
   const perDay = new Map<string, number>();
   for (const f of usage.firms) for (const d of f.byDay) perDay.set(d.day, (perDay.get(d.day) ?? 0) + d.micros);
 
