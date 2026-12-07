@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import {
-  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketCategory, type TicketDto, type TicketEventDto, type TicketNoteInput,
+  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketActivityDto, type TicketCategory, type TicketDto, type TicketEventDto, type TicketNoteInput,
   type TicketPropertiesInput, type TicketSummaryDto,
 } from "@veenix/shared";
 import { ctx, currentUser, getUser } from "../common/context";
@@ -31,7 +31,22 @@ const firstLine = (s: string) => s.split("\n")[0].slice(0, 120);
 
 type Ref = { key: string; name: string };
 const event = (type: TicketEventDto["type"], u: { id: unknown; name: string }, from: string | null, to: string | null, at = new Date()) =>
-  ({ type, at, actorId: u.id, actorName: u.name, from, to });
+  ({ type, at, actorId: u.id, actorName: u.name, side: getUser()?.platformRole === "superadmin" ? "platform" : "firm", from, to });
+/** The firm's view of the status events: closed, reopened, or handed back. A reply that merely reopens a waiting ticket is already a message. */
+function activity(t: Ticket): TicketActivityDto[] {
+  return (t.events ?? []).flatMap((e): TicketActivityDto[] => {
+    if (e.type !== "status") return [];
+    const side = e.side ?? (e.to === "open" ? "firm" : "platform"), by = side === "platform" ? "Veenix team" : e.actorName || "A member";
+    const kind = e.to === "resolved" ? "resolved" : e.to === "waiting" ? "waiting" : e.from === "resolved" ? "reopened" : null;
+    return kind ? [{ kind, at: e.at, by, side }] : [];
+  });
+}
+/** Who is emailed: the raiser, everyone from the firm who replied, and followers, minus anyone who muted. */
+const emailed = (t: Ticket, id: unknown) => {
+  const me = String(id);
+  return !(t.muted ?? []).some((m) => String(m) === me) &&
+    [t.raisedBy, ...t.messages.filter((m) => m.side === "firm").map((m) => m.authorId), ...(t.followers ?? [])].some((x) => String(x) === me);
+};
 const links = (files: Ref[] | undefined): Promise<TicketAttachmentDto[]> =>
   Promise.all((files ?? []).map(async (f) => ({ name: f.name, url: await downloadUrl(f.key, f.name) })));
 /** Keeps only files the sender really uploaded, stored under the firm's folder. */
@@ -84,8 +99,11 @@ export class TicketsService {
 
   async get(id: Types.ObjectId | string): Promise<TicketDto> {
     const t = await this.load(id);
+    const me = getUser()?.id ?? ctx().userId;
     return {
       ...summary(t),
+      following: me ? emailed(t, me) : false,
+      activity: activity(t),
       context: {
         page: t.context?.page ?? "",
         appVersion: t.context?.appVersion ?? "",
@@ -124,6 +142,13 @@ export class TicketsService {
     });
   }
 
+  /** Follow a ticket you did not start, or mute one you did. */
+  async notify(id: Types.ObjectId | string, on: boolean) {
+    const u = await author();
+    const r = await TicketModel.updateOne({ _id: id }, on ? { $addToSet: { followers: u.id }, $pull: { muted: u.id } } : { $addToSet: { muted: u.id }, $pull: { followers: u.id } });
+    if (!r.matchedCount) throw notFound("Ticket");
+  }
+
   /** A member closes a ticket they no longer need help with. A later reply reopens it. */
   async resolve(id: Types.ObjectId | string) {
     const u = await author();
@@ -152,13 +177,13 @@ export class TicketsService {
           ...(t.status !== input.status && { events: event("status", u, t.status, input.status, at) }),
         },
       });
-      const raiser = await UserModel.findById(t.raisedBy).select("email").lean();
-      if (raiser) {
-        const what = input.status === "resolved" ? "resolved" : "waiting on you";
+      const ids = [t.raisedBy, ...t.messages.filter((m) => m.side === "firm").map((m) => m.authorId), ...(t.followers ?? [])].filter((x) => emailed(t as Ticket, x));
+      const what = input.status === "resolved" ? "resolved" : "waiting on you";
+      for (const to of await UserModel.find({ _id: { $in: ids } }).select("email").lean()) {
         await queueMail({
-          to: raiser.email,
+          to: to.email,
           subject: `${t.number}: ${body ? "the Veenix team replied" : `marked ${what}`}`,
-          text: `${body ? `${body}\n\n` : ""}Your ticket ${t.number} is ${what}.\n\nOpen it: ${env.WEB_ORIGIN}/support/${id}`,
+          text: `${body ? `${body}\n\n` : ""}Ticket ${t.number} is ${what}.\n\nOpen it: ${env.WEB_ORIGIN}/support/${id}`,
         });
       }
       changed({ kind: "ticket", id: String(id) });

@@ -241,7 +241,12 @@ export interface AiUsageDto { pct: number }
 export type TicketStatus = "open" | "waiting" | "resolved";
 export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; category: TicketCategory; createdAt: Date; lastMessageAt: Date; lastReply: { side: "firm" | "platform"; name: string } }
 export interface TicketAttachmentDto { name: string; url: string }
+/** What the firm sees between messages: a ticket closed, reopened, or handed back to them. */
+export interface TicketActivityDto { kind: "resolved" | "reopened" | "waiting"; at: Date; by: string; side: "firm" | "platform" }
 export interface TicketDto extends TicketSummaryDto {
+  /** Whether the signed-in person is emailed about this ticket. */
+  following: boolean;
+  activity: TicketActivityDto[];
   context: { page: string; appVersion: string; browser: string; os: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };
   messages: { side: "firm" | "platform"; authorName: string; body: string; at: Date; attachments: TicketAttachmentDto[] }[];
 }

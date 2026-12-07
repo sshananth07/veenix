@@ -228,6 +228,31 @@ describe("Ticket events, triage, notes and files", () => {
     expect((await asRaiser(() => tickets.get(made.id))).status).toBe("open");
   });
 
+  it("follow and mute decide who is emailed; the firm sees handed-back, closed and reopened events", async () => {
+    const mate = newId();
+    await UserModel.create({ _id: mate, authSubject: "mate1", email: "mate@firm.my", name: "Mei" });
+    const asMate = <T>(fn: () => Promise<T>) =>
+      asOrg(o, async () => { setUser({ id: mate, email: "mate@firm.my", name: "Mei", platformRole: null }); return fn(); }, { userId: mate, role: "site_staff", projectScope: [] });
+    const made = await asRaiser(() => tickets.create({ description: "Printer jams", page: "", source: "app", conversationId: null }));
+    expect((await asRaiser(() => tickets.get(made.id))).following).toBe(true);
+    expect((await asMate(() => tickets.get(made.id))).following).toBe(false);
+    await asMate(() => tickets.notify(made.id, true));
+    await asRaiser(() => tickets.notify(made.id, false));
+    expect([(await asRaiser(() => tickets.get(made.id))).following, (await asMate(() => tickets.get(made.id))).following]).toEqual([false, true]);
+
+    await asOperator(() => inbox.reply(o, new Types.ObjectId(made.id), { body: "On it", status: "waiting", attachments: [] }));
+    const sent = await JobModel.find({ type: "mail.send", "payload.subject": new RegExp(`^${made.number}:`) }).lean();
+    expect(sent.map((j) => (j.payload as { to: string }).to)).toEqual(["mate@firm.my"]);
+
+    await asMate(() => tickets.resolve(made.id));
+    await asRaiser(() => tickets.reply(made.id, "Still jamming"));
+    expect((await asRaiser(() => tickets.get(made.id))).activity.map(({ kind, by, side }) => ({ kind, by, side }))).toEqual([
+      { kind: "waiting", by: "Veenix team", side: "platform" },
+      { kind: "resolved", by: "Mei", side: "firm" },
+      { kind: "reopened", by: "Rina", side: "firm" },
+    ]);
+  });
+
   it("returns the VeenBot chat the ticket came from as plain text, and nothing when there is none", async () => {
     const conversationId = newId();
     const via = (await asRaiser(() => tickets.create({ description: "VeenBot raised this", page: "/", source: "veenbot", conversationId }))).id;

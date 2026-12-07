@@ -29,3 +29,9 @@ export async function replyToTicket(id: string, formData: FormData): Promise<Act
   revalidatePath(`/support/${id}`);
   return r;
 }
+
+export async function setTicketNotifications(id: string, on: boolean): Promise<ActionResult> {
+  const r = await apiAction(`/tickets/${id}/notifications`, { method: "POST", body: { on } });
+  revalidatePath(`/support/${id}`);
+  return r;
+}

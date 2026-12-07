@@ -22,6 +22,8 @@ export const ticketReplyInput = z.strictObject({
   body: text.min(1, "Write a reply"),
   attachments,
 });
+/** A member follows or mutes emails about one ticket. */
+export const ticketNotifyInput = z.strictObject({ on: z.boolean() });
 /** The operator's answer: a message, a status change, or both. The platform never sets a ticket back to open. */
 export const platformReplyInput = z.strictObject({
   body: text.default(""),
@@ -35,6 +37,7 @@ export const ticketPropertiesInput = z.strictObject({
   assigneeId: objectId.nullable().optional(),
   priority: z.enum(TICKET_PRIORITIES).optional(),
 }).refine((v) => v.assigneeId !== undefined || v.priority !== undefined, "Nothing to change");
+export type TicketNotifyInput = z.infer<typeof ticketNotifyInput>;
 export type PlatformReplyInput = z.infer<typeof platformReplyInput>;
 export type RaiseTicketInput = z.infer<typeof raiseTicketInput>;
 export type TicketReplyInput = z.infer<typeof ticketReplyInput>;

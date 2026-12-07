@@ -35,6 +35,7 @@ const eventSchema = new Schema(
     at: { type: Date, default: () => new Date() },
     actorId: { type: Schema.Types.ObjectId, required: true },
     actorName: { type: String, default: "" },
+    side: { type: String, enum: ["firm", "platform"], default: null }, // older events have none
     from: { type: String, default: null },
     to: { type: String, default: null },
   },
@@ -63,6 +64,9 @@ const ticketSchema = new Schema(
       os: { type: String, default: "" },
       failedJobs: [{ _id: false, type: { type: String }, lastError: { type: String, default: null }, at: Date }],
     },
+    // Emailed: the raiser, anyone who replied, and followers, minus anyone who muted.
+    followers: { type: [Schema.Types.ObjectId], default: [] },
+    muted: { type: [Schema.Types.ObjectId], default: [] },
     messages: { type: [messageSchema], default: [] },
     notes: { type: [noteSchema], default: [] },
     events: { type: [eventSchema], default: [] },

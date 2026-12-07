@@ -7,6 +7,7 @@ import { RelativeTime } from "@/components/platform/RelativeTime";
 import { TicketComposer } from "@/components/platform/TicketComposer";
 import { TicketProperties } from "@/components/platform/TicketProperties";
 import { TicketStatusMenu } from "@/components/platform/TicketStatusMenu";
+import { TicketMarkdown } from "@/components/support/TicketMarkdown";
 import { platformApi } from "@/lib/api";
 import { PLATFORM_TICKET, PRIORITY_LABEL } from "@/lib/platform";
 import { cn, formatDateTime, initials } from "@/lib/utils";
@@ -155,7 +156,7 @@ export default async function PlatformTicketPage(props: { params: Promise<{ orgI
                       <RelativeTime value={item.at} className="ml-auto text-xs text-muted-foreground" />
                     </div>
                     <div className={cn("rounded-xl border px-4 py-3", note ? "border-amber-200 bg-amber-50/60" : agent ? "border-indigo-100 bg-indigo-50/60" : "bg-card")}>
-                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{body}</p>
+                      <TicketMarkdown>{body}</TicketMarkdown>
                       <Files files={files} />
                     </div>
                   </div>

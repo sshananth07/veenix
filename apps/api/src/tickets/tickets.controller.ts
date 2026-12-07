@@ -1,6 +1,6 @@
 import { Controller, Get, Post } from "@nestjs/common";
 import { Types } from "mongoose";
-import { raiseTicketInput, ticketReplyInput, type RaiseTicketInput, type TicketReplyInput } from "@veenix/shared";
+import { raiseTicketInput, ticketNotifyInput, ticketReplyInput, type RaiseTicketInput, type TicketNotifyInput, type TicketReplyInput } from "@veenix/shared";
 import { Can } from "../common/decorators";
 import { OidParam } from "../common/oid";
 import { ZBody } from "../common/zod";
@@ -18,5 +18,6 @@ export class TicketsController {
   @Can("ticket:raise") @Post(":id/messages") reply(@OidParam("id") id: Types.ObjectId, @ZBody(ticketReplyInput) body: TicketReplyInput) {
     return this.tickets.reply(id, body.body, body.attachments);
   }
+  @Can("ticket:raise") @Post(":id/notifications") notify(@OidParam("id") id: Types.ObjectId, @ZBody(ticketNotifyInput) body: TicketNotifyInput) { return this.tickets.notify(id, body.on); }
   @Can("ticket:raise") @Post(":id/resolve") resolve(@OidParam("id") id: Types.ObjectId) { return this.tickets.resolve(id); }
 }
