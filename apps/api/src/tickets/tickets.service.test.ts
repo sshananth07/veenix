@@ -203,6 +203,31 @@ describe("Ticket events, triage, notes and files", () => {
     await expect(asOperator(() => inbox.note(o, new Types.ObjectId(id), { body: "x", attachments: [{ key: theirs, name: "x.png" }] }))).rejects.toThrow("The upload didn't finish");
   });
 
+  it("raises with a subject, category and files; the list shows the subject and who replied last", async () => {
+    const key = await asRaiser(async () => {
+      const k = newKey("files", ".png");
+      await rememberUpload(k);
+      await putObject(k, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]), "image/png");
+      return k;
+    });
+    const made = await asRaiser(() => tickets.create({ description: "Spins forever", subject: " Quotation PDF will not open ", category: "quotations", page: "/projects", source: "app", conversationId: null, attachments: [{ key, name: "shot.png" }] }));
+    const t = await asRaiser(() => tickets.get(made.id));
+    expect(t).toMatchObject({ title: "Quotation PDF will not open", category: "quotations", lastReply: { side: "firm", name: "Rina" } });
+    expect(t.messages[0].attachments).toEqual([{ name: "shot.png", url: expect.stringContaining(key) }]);
+    await asOperator(() => inbox.reply(o, new Types.ObjectId(made.id), { body: "Looking", status: "waiting", attachments: [] }));
+    expect((await asRaiser(() => tickets.get(made.id))).lastReply).toEqual({ side: "platform", name: "Dewi" });
+  });
+
+  it("a member resolves a ticket once, as one event; a later reply reopens it", async () => {
+    const made = await asRaiser(() => tickets.create({ description: "Fixed itself", page: "", source: "app", conversationId: null }));
+    await asRaiser(() => tickets.resolve(made.id));
+    await asRaiser(() => tickets.resolve(made.id));
+    expect((await asRaiser(() => tickets.get(made.id))).status).toBe("resolved");
+    expect((await view(made.id)).events.filter((e) => e.type === "status")).toEqual([expect.objectContaining({ from: "open", to: "resolved", actorName: "Rina" })]);
+    await asRaiser(() => tickets.reply(made.id, "Back again"));
+    expect((await asRaiser(() => tickets.get(made.id))).status).toBe("open");
+  });
+
   it("returns the VeenBot chat the ticket came from as plain text, and nothing when there is none", async () => {
     const conversationId = newId();
     const via = (await asRaiser(() => tickets.create({ description: "VeenBot raised this", page: "/", source: "veenbot", conversationId }))).id;

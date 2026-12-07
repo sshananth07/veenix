@@ -8,7 +8,7 @@ import type { Sen } from "./money";
 import type { Role } from "./permissions";
 import type { QuotationTotals } from "./quotation";
 import type { Room } from "./room";
-import type { TicketPriority } from "./schemas/tickets";
+import type { TicketCategory, TicketPriority } from "./schemas/tickets";
 
 export type Id = string;
 
@@ -239,7 +239,7 @@ export interface PlatformUsageDto {
 /** A firm's AI use this month as a whole percent of its allowance. Firms never see money or tokens. */
 export interface AiUsageDto { pct: number }
 export type TicketStatus = "open" | "waiting" | "resolved";
-export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; createdAt: Date; lastMessageAt: Date }
+export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; category: TicketCategory; createdAt: Date; lastMessageAt: Date; lastReply: { side: "firm" | "platform"; name: string } }
 export interface TicketAttachmentDto { name: string; url: string }
 export interface TicketDto extends TicketSummaryDto {
   context: { page: string; appVersion: string; browser: string; os: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };

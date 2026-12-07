@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { ArrowLeft, Paperclip } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Paperclip } from "lucide-react";
 import type { TicketDto } from "@veenix/shared";
-import { replyToTicket } from "@/actions/tickets";
-import { FormDialog } from "@/components/FormDialog";
+import { resolveTicket } from "@/actions/tickets";
+import { ActionButton } from "@/components/ActionButton";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { ReplyComposer } from "@/components/support/ReplyComposer";
 import { TicketStatusBadge } from "@/components/support/TicketStatusBadge";
-import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
+import { CATEGORY_LABEL } from "@/components/support/ticket-meta";
+import { Avatar } from "@/components/ui/avatar";
 import { api } from "@/lib/api";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -16,50 +16,69 @@ export const dynamic = "force-dynamic";
 export default async function TicketPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
   const t = await api<TicketDto>(`/tickets/${id}`);
+  const resolved = t.status === "resolved";
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <LiveRefresh />
-      <div>
-        <Link href="/support" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Help
-        </Link>
-        <div className="mt-2 flex items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">{t.number}</h1>
-          <TicketStatusBadge status={t.status} />
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">Raised by {t.raisedByName || "a member"} on {formatDateTime(t.createdAt)}</p>
-      </div>
-      <ol className="space-y-3">
-        {t.messages.map((m, i) => (
-          <li key={i} className={cn("rounded-xl border p-4", m.side === "platform" ? "border-primary/30 bg-primary/5" : "bg-card")}>
-            <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">{m.side === "platform" ? "Veenix team" : m.authorName || "Member"}</span>
-              <span>{formatDateTime(m.at)}</span>
+      <header className="space-y-3">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Link href="/support" className="inline-flex items-center gap-1 font-medium hover:text-foreground">
+            <ArrowLeft className="h-3.5 w-3.5" />Help
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="tabular-nums" aria-current="page">{t.number}</span>
+        </nav>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{t.title}</h1>
+          {!resolved && (
+            <div className="shrink-0">
+              <ActionButton variant="outline" size="sm" action={resolveTicket.bind(null, t.id)} pendingLabel="Resolving...">
+                <CheckCircle2 aria-hidden className="size-4" />Mark as resolved
+              </ActionButton>
             </div>
-            <p className="whitespace-pre-wrap text-sm">{m.body}</p>
-            {m.attachments.length > 0 && (
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {m.attachments.map((f) => (
-                  <li key={f.url}>
-                    <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs hover:border-primary/40 hover:text-primary">
-                      <Paperclip aria-hidden className="h-3 w-3 shrink-0" /><span className="truncate">{f.name}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <TicketStatusBadge status={t.status} />
+          <span aria-hidden>·</span>
+          <span>Raised by {t.raisedByName || "a member"} on {formatDateTime(t.createdAt)}</span>
+          <span aria-hidden>·</span>
+          <span>{CATEGORY_LABEL[t.category]}</span>
+        </div>
+      </header>
+
+      <ol className="space-y-4">
+        {t.messages.map((m, i) => {
+          const team = m.side === "platform";
+          return (
+            <li key={i} className="flex gap-3">
+              <Avatar name={team ? "Veenix" : m.authorName || "Member"} className={cn("mt-0.5", team ? "bg-primary" : "bg-muted text-muted-foreground")} />
+              <div className={cn("min-w-0 flex-1 rounded-xl border p-4", team ? "border-primary/30 bg-primary/5" : "bg-card")}>
+                <div className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="text-sm font-semibold text-foreground">{m.authorName || (team ? "Veenix support" : "Member")}</span>
+                  {team && <span className="rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">Veenix team</span>}
+                  <span className="ml-auto">{formatDateTime(m.at)}</span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.body}</p>
+                {m.attachments.length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {m.attachments.map((f) => (
+                      <li key={f.url}>
+                        <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs hover:border-primary/40 hover:text-primary">
+                          <Paperclip aria-hidden className="size-3 shrink-0" /><span className="truncate">{f.name}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ol>
-      <FormDialog trigger={<Button>Reply</Button>} title={`Reply on ${t.number}`} submitLabel="Send" pendingLabel="Sending..." uploadPurpose="files" action={replyToTicket.bind(null, t.id)}>
-        <Field label="Your reply" htmlFor="body" required>
-          <Textarea id="body" name="body" rows={5} required maxLength={4000} />
-        </Field>
-        <Field label="Attach files (optional)" htmlFor="files">
-          <input id="files" name="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium" />
-        </Field>
-      </FormDialog>
+
+      {resolved && <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 aria-hidden className="size-4" />This ticket is resolved. Replying below reopens it.</p>}
+      <div className="pl-11"><ReplyComposer id={t.id} resolved={resolved} /></div>
     </div>
   );
 }

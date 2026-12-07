@@ -35,6 +35,9 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={{ open, setOpen }}>{children}</Ctx.Provider>;
 }
 
+/** Lets a page outside the nav bar open VeenBot, e.g. the Help page. */
+export const useAssistantPanel = () => useContext(Ctx);
+
 export function AssistantToggle() {
   const { open, setOpen } = useContext(Ctx);
   return (

@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
-import { TICKET_PRIORITIES } from "@veenix/shared";
+import { TICKET_CATEGORIES, TICKET_PRIORITIES } from "@veenix/shared";
 import { orgIdField, tenantPlugin } from "../common/fields";
 
 const attachmentSchema = new Schema({ key: { type: String, required: true }, name: { type: String, required: true } }, { _id: false });
@@ -47,6 +47,8 @@ const ticketSchema = new Schema(
     number: { type: String, required: true },
     raisedBy: { type: Schema.Types.ObjectId, required: true },
     raisedByName: { type: String, default: "" },
+    subject: { type: String, default: "" }, // empty on tickets VeenBot raised: the list falls back to the first line
+    category: { type: String, enum: [...TICKET_CATEGORIES], default: "other" },
     source: { type: String, enum: ["app", "veenbot"], required: true },
     conversationId: { type: Schema.Types.ObjectId, default: null },
     status: { type: String, enum: ["open", "waiting", "resolved"], default: "open" },

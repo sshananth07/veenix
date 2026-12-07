@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import {
-  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketDto, type TicketEventDto, type TicketNoteInput,
+  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketCategory, type TicketDto, type TicketEventDto, type TicketNoteInput,
   type TicketPropertiesInput, type TicketSummaryDto,
 } from "@veenix/shared";
 import { ctx, currentUser, getUser } from "../common/context";
@@ -43,24 +43,26 @@ const claimAll = async (refs: Ref[]) => {
 
 function summary(t: Ticket): TicketSummaryDto {
   return {
-    id: String(t._id), number: t.number, title: firstLine(t.messages[0]?.body ?? ""), status: t.status, source: t.source,
-    raisedByName: t.raisedByName, createdAt: t.createdAt, lastMessageAt: t.messages.at(-1)?.at ?? t.createdAt,
+    id: String(t._id), number: t.number, title: t.subject || firstLine(t.messages[0]?.body ?? ""), status: t.status, source: t.source,
+    raisedByName: t.raisedByName, category: t.category ?? "other", createdAt: t.createdAt, lastMessageAt: t.messages.at(-1)?.at ?? t.createdAt,
+    lastReply: { side: t.messages.at(-1)?.side ?? "firm", name: t.messages.at(-1)?.authorName ?? t.raisedByName },
   };
 }
 
 /** The only writer of tickets: the app, VeenBot and the platform all go through here, so numbering, context and notifications match. */
 @Injectable()
 export class TicketsService {
-  async create(input: { description: string; page: string; source: "app" | "veenbot"; conversationId: Types.ObjectId | null; userAgent?: string }) {
+  async create(input: { description: string; page: string; source: "app" | "veenbot"; conversationId: Types.ObjectId | null; userAgent?: string; subject?: string; category?: TicketCategory; attachments?: Ref[] }) {
     const c = ctx(), u = await author();
-    const body = input.description.trim();
+    const body = input.description.trim(), attachments = await claimAll(input.attachments ?? []);
     const failed = await JobModel.find({ orgId: c.orgId, status: "failed", updatedAt: { $gt: new Date(Date.now() - DAY_MS) } })
       .sort({ updatedAt: -1 }).limit(10).lean();
     const t = await tx(async () => {
       const [t] = await TicketModel.create([{
         number: await nextCode("TKT"), raisedBy: u.id, raisedByName: u.name, source: input.source, conversationId: input.conversationId,
+        subject: input.subject?.trim() ?? "", category: input.category ?? "other",
         context: { page: input.page, appVersion: env.APP_VERSION, ...describeBrowser(input.userAgent ?? ""), failedJobs: failed.map((j) => ({ type: j.type, lastError: j.lastError, at: j.updatedAt })) },
-        messages: [{ side: "firm", authorId: u.id, authorName: u.name, body }],
+        messages: [{ side: "firm", authorId: u.id, authorName: u.name, body, attachments }],
         events: [event("raised", u, null, "open")],
       }]);
       await this.tellOps(`New ticket ${t.number}`, t, body, u);
@@ -119,6 +121,17 @@ export class TicketsService {
       });
       await this.tellOps(`Reply on ${t.number}`, t, text, u);
       changed({ kind: "ticket", id: String(t._id) });
+    });
+  }
+
+  /** A member closes a ticket they no longer need help with. A later reply reopens it. */
+  async resolve(id: Types.ObjectId | string) {
+    const u = await author();
+    await tx(async () => {
+      const t = await this.load(id);
+      if (t.status === "resolved") return;
+      await TicketModel.updateOne({ _id: id }, { $set: { status: "resolved" }, $push: { events: event("status", u, t.status, "resolved") } });
+      changed({ kind: "ticket", id: String(id) });
     });
   }
 
