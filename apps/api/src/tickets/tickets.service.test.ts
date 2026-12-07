@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { Types } from "mongoose";
 import { runWithCtx, setUser } from "../common/context";
 import { env } from "../config/env";
+import { AssistantMessageModel } from "../assistant/models";
 import { JobModel } from "../jobs/job.model";
 import { OrgModel } from "../orgs/org.model";
 import { PlatformTicketsController } from "../platform/tickets.controller";
 import { UserModel } from "../users/user.model";
+import { ensureBucket, newKey, putObject, rememberUpload } from "../storage/storage";
 import { asOrg, newId } from "../../test/ctx";
 import { TicketModel } from "./ticket.model";
 import { TicketsService } from "./tickets.service";
@@ -119,5 +121,99 @@ describe("Platform ticket inbox", () => {
     await asOperator(() => inbox.reply(b, id, { body: "Anyone there?", status: "waiting" }));
     expect((await asOrg(b, () => tickets.get(id))).status).toBe("waiting");
     expect(await raiserMails()).toHaveLength(2);
+  });
+});
+
+describe("Ticket events, triage, notes and files", () => {
+  const operator = { id: newId(), email: "op2@veenix.my", name: "Dewi", platformRole: "superadmin" as const };
+  const asOperator = <T>(fn: () => Promise<T>) => runWithCtx(undefined as never, async () => { setUser(operator); return fn(); });
+  const inbox = new PlatformTicketsController(tickets);
+  const o = newId(), raiser = newId();
+  const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const asRaiser = <T>(fn: () => Promise<T>) =>
+    asOrg(o, async () => { setUser({ id: raiser, email: "r@firm.my", name: "Rina", platformRole: null }); return fn(); }, { userId: raiser, role: "site_staff", projectScope: [] });
+  const view = (id: string) => asOperator(() => inbox.get(o, new Types.ObjectId(id)));
+  let id = "";
+
+  beforeAll(async () => {
+    await ensureBucket();
+    await OrgModel.create({ _id: o, companyName: "Events Reno", createdBy: operator.id });
+    await UserModel.create([
+      { _id: operator.id, authSubject: "dewi", email: operator.email, name: "Dewi", platformRole: "superadmin" },
+      { _id: raiser, authSubject: "rina2", email: "r@firm.my", name: "Rina" },
+    ]);
+    id = (await asRaiser(() => tickets.create({ description: "Cannot print", page: "/projects/x", source: "app", conversationId: null, userAgent: chrome }))).id;
+  });
+
+  it("records who raised it and from which browser", async () => {
+    const t = await view(id);
+    expect(t.context).toMatchObject({ browser: "Chrome 131", os: "Windows" });
+    expect(t.events).toEqual([expect.objectContaining({ type: "raised", actorName: "Rina" })]);
+    expect(t).toMatchObject({ priority: "normal", assignee: null, notes: [], conversationId: null });
+  });
+
+  it("records every status change with from and to, and nothing when the status stays", async () => {
+    await asOperator(() => inbox.reply(o, new Types.ObjectId(id), { body: "Try again", status: "waiting", attachments: [] }));
+    await asRaiser(() => tickets.reply(id, "Still broken"));
+    await asRaiser(() => tickets.reply(id, "Hello?"));
+    await asOperator(() => inbox.reply(o, new Types.ObjectId(id), { body: "", status: "resolved", attachments: [] }));
+    const changes = (await view(id)).events.filter((e) => e.type === "status").map((e) => [e.actorName, e.from, e.to]);
+    expect(changes).toEqual([["Dewi", "open", "waiting"], ["Rina", "waiting", "open"], ["Dewi", "open", "resolved"]]);
+  });
+
+  it("assigns an operator and sets priority, each as an event; only operators can be assigned", async () => {
+    const oid = new Types.ObjectId(id);
+    await asOperator(() => inbox.setProperties(o, oid, { assigneeId: String(operator.id), priority: "urgent" }));
+    expect(await view(id)).toMatchObject({ priority: "urgent", assignee: { id: String(operator.id), name: "Dewi" } });
+    await asOperator(() => inbox.setProperties(o, oid, { assigneeId: null }));
+    const t = await view(id);
+    expect(t.assignee).toBeNull();
+    expect(t.events.filter((e) => e.type !== "status" && e.type !== "raised").map((e) => [e.type, e.from, e.to]))
+      .toEqual([["assigned", null, "Dewi"], ["priority", "normal", "urgent"], ["assigned", "Dewi", null]]);
+    await asOperator(() => inbox.setProperties(o, oid, { priority: "urgent" })); // no change: no event
+    expect((await view(id)).events).toHaveLength(t.events.length);
+    await expect(asOperator(() => inbox.setProperties(o, oid, { assigneeId: String(raiser) }))).rejects.toThrow("Choose an operator");
+  });
+
+  it("keeps notes and events away from the firm, mails nobody and leaves the status alone", async () => {
+    const before = await JobModel.countDocuments({ type: "mail.send" });
+    await asOperator(() => inbox.note(o, new Types.ObjectId(id), { body: "  Looks like the printer driver  ", attachments: [] }));
+    expect((await view(id)).notes).toEqual([expect.objectContaining({ authorName: "Dewi", body: "Looks like the printer driver" })]);
+    expect(await JobModel.countDocuments({ type: "mail.send" })).toBe(before);
+    expect((await view(id)).status).toBe("resolved");
+    const seen = await asRaiser(() => tickets.get(id));
+    expect(Object.keys(seen)).not.toContain("notes");
+    expect(Object.keys(seen)).not.toContain("events");
+    expect(JSON.stringify(seen)).not.toContain("printer driver");
+  });
+
+  it("attaches files the sender uploaded, and shows them as links on the message", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    const upload = (userId: Types.ObjectId) => asOrg(o, async () => {
+      const key = newKey("files", ".png");
+      await rememberUpload(key);
+      await putObject(key, png, "image/png");
+      return key;
+    }, { userId });
+    const key = await upload(operator.id);
+    await asOperator(() => inbox.reply(o, new Types.ObjectId(id), { body: "See screenshot", status: "waiting", attachments: [{ key, name: "fix.png" }] }));
+    const seen = await asRaiser(() => tickets.get(id));
+    expect(seen.messages.at(-1)!.attachments).toEqual([{ name: "fix.png", url: expect.stringContaining(key) }]);
+    const theirs = await upload(newId());
+    await expect(asOperator(() => inbox.note(o, new Types.ObjectId(id), { body: "x", attachments: [{ key: theirs, name: "x.png" }] }))).rejects.toThrow("The upload didn't finish");
+  });
+
+  it("returns the VeenBot chat the ticket came from as plain text, and nothing when there is none", async () => {
+    const conversationId = newId();
+    const via = (await asRaiser(() => tickets.create({ description: "VeenBot raised this", page: "/", source: "veenbot", conversationId }))).id;
+    await asOrg(o, () => AssistantMessageModel.create([
+      { conversationId, role: "user", text: "My quotation will not open" },
+      { conversationId, role: "context", text: "server context" },
+      { conversationId, role: "assistant", text: "Let me raise a ticket for you" },
+      { conversationId, role: "tool", text: "" },
+    ]));
+    const chat = await asOperator(() => inbox.transcript(o, new Types.ObjectId(via)));
+    expect(chat.messages.map((m) => [m.role, m.text])).toEqual([["user", "My quotation will not open"], ["assistant", "Let me raise a ticket for you"]]);
+    expect(await asOperator(() => inbox.transcript(o, new Types.ObjectId(id)))).toEqual({ messages: [] });
   });
 });

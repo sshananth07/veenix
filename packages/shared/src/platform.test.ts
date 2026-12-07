@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto } from "./dto";
-import { cumulativeSpend, dailySeries, platformAlerts, setupDone, ticketAge } from "./platform";
+import { cumulativeSpend, dailySeries, describeBrowser, platformAlerts, setupDone, ticketAge, ticketSla } from "./platform";
 
 const now = new Date("2026-12-16T04:00:00Z"); // 16 Dec, noon in Malaysia
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -120,5 +120,41 @@ describe("ticketAge", () => {
 
   it("reads a future or just-now message as under an hour", () => {
     expect(ticketAge(new Date(now.getTime() + HOUR), now)).toEqual({ label: "<1h", overdue: false });
+  });
+});
+
+describe("ticketSla", () => {
+  it("counts down 24 hours from the firm's last message while the ticket is open", () => {
+    expect(ticketSla("open", ago(5 * HOUR), now)).toEqual({ label: "Reply due in 19h", overdue: false });
+    expect(ticketSla("open", ago(23 * HOUR + 30 * 60_000), now)).toEqual({ label: "Reply due in <1h", overdue: false });
+    expect(ticketSla("open", ago(26 * HOUR), now)).toEqual({ label: "Overdue by 2h", overdue: true });
+    expect(ticketSla("open", ago(24 * HOUR + 10 * 60_000), now)).toEqual({ label: "Overdue by <1h", overdue: true });
+    expect(ticketSla("open", ago(3 * DAY), now)).toEqual({ label: "Overdue by 2d", overdue: true });
+  });
+
+  it("has no timer when the firm owes the reply or the ticket is closed", () => {
+    expect(ticketSla("waiting", ago(30 * HOUR), now)).toBeNull();
+    expect(ticketSla("resolved", ago(30 * HOUR), now)).toBeNull();
+  });
+});
+
+describe("describeBrowser", () => {
+  it("reads the browser and system out of a User-Agent", () => {
+    expect(describeBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"))
+      .toEqual({ browser: "Chrome 131", os: "Windows" });
+    expect(describeBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.51"))
+      .toEqual({ browser: "Edge 131", os: "Windows" });
+    expect(describeBrowser("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15"))
+      .toEqual({ browser: "Safari 17", os: "macOS" });
+    expect(describeBrowser("Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0")).toEqual({ browser: "Firefox 121", os: "Linux" });
+    expect(describeBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1"))
+      .toEqual({ browser: "Safari 17", os: "iOS" });
+    expect(describeBrowser("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"))
+      .toEqual({ browser: "Chrome 131", os: "Android" });
+  });
+
+  it("returns empty strings for nothing it recognises", () => {
+    expect(describeBrowser("")).toEqual({ browser: "", os: "" });
+    expect(describeBrowser("curl/8.4.0")).toEqual({ browser: "", os: "" });
   });
 });

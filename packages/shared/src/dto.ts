@@ -8,6 +8,7 @@ import type { Sen } from "./money";
 import type { Role } from "./permissions";
 import type { QuotationTotals } from "./quotation";
 import type { Room } from "./room";
+import type { TicketPriority } from "./schemas/tickets";
 
 export type Id = string;
 
@@ -239,13 +240,24 @@ export interface PlatformUsageDto {
 export interface AiUsageDto { pct: number }
 export type TicketStatus = "open" | "waiting" | "resolved";
 export interface TicketSummaryDto { id: Id; number: string; title: string; status: TicketStatus; source: "app" | "veenbot"; raisedByName: string; createdAt: Date; lastMessageAt: Date }
+export interface TicketAttachmentDto { name: string; url: string }
 export interface TicketDto extends TicketSummaryDto {
-  context: { page: string; appVersion: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };
-  messages: { side: "firm" | "platform"; authorName: string; body: string; at: Date }[];
+  context: { page: string; appVersion: string; browser: string; os: string; failedJobs: { type: string; lastError: string | null; at: Date }[] };
+  messages: { side: "firm" | "platform"; authorName: string; body: string; at: Date; attachments: TicketAttachmentDto[] }[];
 }
-/** A ticket as the platform operator sees it, with the firm it came from. */
+/** What happened to a ticket besides messages. Only the operator sees these. assigned: from/to are names; the others carry the status or priority. */
+export interface TicketEventDto { type: "raised" | "status" | "assigned" | "priority"; at: Date; actorName: string; from: string | null; to: string | null }
+/** A ticket as the platform operator sees it, with the firm it came from, its triage, history and internal notes. */
 export type PlatformTicketSummaryDto = TicketSummaryDto & { orgId: Id; companyName: string };
-export type PlatformTicketDto = TicketDto & { orgId: Id; companyName: string };
+export type PlatformTicketDto = TicketDto & {
+  orgId: Id; companyName: string; priority: TicketPriority; assignee: { id: Id; name: string } | null;
+  events: TicketEventDto[]; notes: { authorName: string; body: string; at: Date; attachments: TicketAttachmentDto[] }[];
+  conversationId: Id | null;
+};
+/** The VeenBot chat a ticket was raised from: what the person and the assistant said, nothing else. */
+export interface TicketTranscriptDto { messages: { role: "user" | "assistant"; text: string; at: Date }[] }
+/** An operator who can be assigned a ticket. */
+export interface OperatorDto { id: Id; name: string }
 export interface MemberDto { id: Id; userId: Id; name: string; email: string; role: Role; createdAt: Date }
 export interface InvitationDto { id: Id; email: string; role: Role; expiresAt: Date; createdAt: Date }
 

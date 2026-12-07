@@ -1,5 +1,8 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
+import { TICKET_PRIORITIES } from "@veenix/shared";
 import { orgIdField, tenantPlugin } from "../common/fields";
+
+const attachmentSchema = new Schema({ key: { type: String, required: true }, name: { type: String, required: true } }, { _id: false });
 
 const messageSchema = new Schema(
   {
@@ -8,6 +11,32 @@ const messageSchema = new Schema(
     authorName: { type: String, default: "" },
     body: { type: String, required: true },
     at: { type: Date, default: () => new Date() },
+    attachments: { type: [attachmentSchema], default: [] },
+  },
+  { _id: false },
+);
+
+/** Only operators ever read these: they live apart from messages so no firm-facing path can return them. */
+const noteSchema = new Schema(
+  {
+    authorId: { type: Schema.Types.ObjectId, required: true },
+    authorName: { type: String, default: "" },
+    body: { type: String, required: true },
+    at: { type: Date, default: () => new Date() },
+    attachments: { type: [attachmentSchema], default: [] },
+  },
+  { _id: false },
+);
+
+/** What happened besides messages. assigned: from/to are operator names; status and priority: the values. */
+const eventSchema = new Schema(
+  {
+    type: { type: String, enum: ["raised", "status", "assigned", "priority"], required: true },
+    at: { type: Date, default: () => new Date() },
+    actorId: { type: Schema.Types.ObjectId, required: true },
+    actorName: { type: String, default: "" },
+    from: { type: String, default: null },
+    to: { type: String, default: null },
   },
   { _id: false },
 );
@@ -21,13 +50,20 @@ const ticketSchema = new Schema(
     source: { type: String, enum: ["app", "veenbot"], required: true },
     conversationId: { type: Schema.Types.ObjectId, default: null },
     status: { type: String, enum: ["open", "waiting", "resolved"], default: "open" },
+    priority: { type: String, enum: [...TICKET_PRIORITIES], default: "normal" },
+    assigneeId: { type: Schema.Types.ObjectId, default: null }, // an operator
+    assigneeName: { type: String, default: "" },
     // Captured when the ticket is raised and never changed.
     context: {
       page: { type: String, default: "" },
       appVersion: { type: String, default: "" },
+      browser: { type: String, default: "" },
+      os: { type: String, default: "" },
       failedJobs: [{ _id: false, type: { type: String }, lastError: { type: String, default: null }, at: Date }],
     },
     messages: { type: [messageSchema], default: [] },
+    notes: { type: [noteSchema], default: [] },
+    events: { type: [eventSchema], default: [] },
   },
   { collection: "tickets", timestamps: true },
 );

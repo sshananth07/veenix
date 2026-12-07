@@ -1,4 +1,4 @@
-import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto } from "./dto";
+import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto, TicketStatus } from "./dto";
 import { formatRelative } from "./format";
 import { mytMonth, toDateInput } from "./time";
 
@@ -47,6 +47,29 @@ export function ticketAge(lastMessageAt: Date | string, now: Date = new Date()) 
   const ms = now.getTime() - new Date(lastMessageAt).getTime();
   const hours = Math.floor(ms / (DAY / 24));
   return { label: hours < 1 ? "<1h" : hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`, overdue: ms > DAY };
+}
+
+/** The reply clock: 24 hours from the firm's last message while it is open. No clock once the firm owes the reply or it is resolved. */
+export function ticketSla(status: TicketStatus, lastFirmMessageAt: Date | string, now: Date = new Date()) {
+  if (status !== "open") return null;
+  const left = new Date(lastFirmMessageAt).getTime() + DAY - now.getTime();
+  const hours = Math.floor(Math.abs(left) / (DAY / 24));
+  const span = hours < 1 ? "<1h" : hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+  return left >= 0 ? { label: `Reply due in ${span}`, overdue: false } : { label: `Overdue by ${span}`, overdue: true };
+}
+
+/** The browser and system named in a User-Agent, for a support ticket. Empty when it is not a browser we know. */
+export function describeBrowser(userAgent: string) {
+  const ua = userAgent;
+  const pick = (re: RegExp) => ua.match(re)?.[1];
+  const found: [string, string | undefined][] = [
+    ["Edge", pick(/Edg(?:e|A|iOS)?\/(\d+)/)], ["Opera", pick(/OPR\/(\d+)/)], ["Firefox", pick(/(?:Firefox|FxiOS)\/(\d+)/)],
+    ["Chrome", pick(/(?:Chrome|CriOS)\/(\d+)/)], ["Safari", /Safari\//.test(ua) ? pick(/Version\/(\d+)/) : undefined],
+  ];
+  const hit = found.find(([, v]) => v);
+  const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows"
+    : /Mac OS X|Macintosh/.test(ua) ? "macOS" : /Linux|X11/.test(ua) ? "Linux" : "";
+  return hit ? { browser: `${hit[0]} ${hit[1]}`, os } : { browser: "", os: "" };
 }
 
 export type PlatformAlert = { tone: "red" | "amber" | "indigo" | "grey"; title: string; meta: string; href: string };

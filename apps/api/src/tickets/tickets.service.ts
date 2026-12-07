@@ -1,6 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import type { TicketDto, TicketSummaryDto } from "@veenix/shared";
+import {
+  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketDto, type TicketEventDto, type TicketNoteInput,
+  type TicketPropertiesInput, type TicketSummaryDto,
+} from "@veenix/shared";
 import { ctx, currentUser, getUser } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { tx } from "../common/tx";
@@ -10,6 +13,7 @@ import { JobModel } from "../jobs/job.model";
 import { changed } from "../live/live";
 import { mailOps, queueMail } from "../mail/mail";
 import { OrgModel } from "../orgs/org.model";
+import { claim, downloadUrl } from "../storage/storage";
 import { UserModel } from "../users/user.model";
 import { TicketModel, type Ticket } from "./ticket.model";
 
@@ -25,6 +29,18 @@ async function author() {
 }
 const firstLine = (s: string) => s.split("\n")[0].slice(0, 120);
 
+type Ref = { key: string; name: string };
+const event = (type: TicketEventDto["type"], u: { id: unknown; name: string }, from: string | null, to: string | null) =>
+  ({ type, at: new Date(), actorId: u.id, actorName: u.name, from, to });
+const links = (files: Ref[] | undefined): Promise<TicketAttachmentDto[]> =>
+  Promise.all((files ?? []).map(async (f) => ({ name: f.name, url: await downloadUrl(f.key, f.name) })));
+/** Keeps only files the sender really uploaded, stored under the firm's folder. */
+const claimAll = async (refs: Ref[]) => {
+  const out: Ref[] = [];
+  for (const r of refs) { const c = await claim(r, "files"); out.push({ key: c.path, name: c.name }); }
+  return out;
+};
+
 function summary(t: Ticket): TicketSummaryDto {
   return {
     id: String(t._id), number: t.number, title: firstLine(t.messages[0]?.body ?? ""), status: t.status, source: t.source,
@@ -35,7 +51,7 @@ function summary(t: Ticket): TicketSummaryDto {
 /** The only writer of tickets: the app, VeenBot and the platform all go through here, so numbering, context and notifications match. */
 @Injectable()
 export class TicketsService {
-  async create(input: { description: string; page: string; source: "app" | "veenbot"; conversationId: Types.ObjectId | null }) {
+  async create(input: { description: string; page: string; source: "app" | "veenbot"; conversationId: Types.ObjectId | null; userAgent?: string }) {
     const c = ctx(), u = await author();
     const body = input.description.trim();
     const failed = await JobModel.find({ orgId: c.orgId, status: "failed", updatedAt: { $gt: new Date(Date.now() - DAY_MS) } })
@@ -43,8 +59,9 @@ export class TicketsService {
     const t = await tx(async () => {
       const [t] = await TicketModel.create([{
         number: await nextCode("TKT"), raisedBy: u.id, raisedByName: u.name, source: input.source, conversationId: input.conversationId,
-        context: { page: input.page, appVersion: env.APP_VERSION, failedJobs: failed.map((j) => ({ type: j.type, lastError: j.lastError, at: j.updatedAt })) },
+        context: { page: input.page, appVersion: env.APP_VERSION, ...describeBrowser(input.userAgent ?? ""), failedJobs: failed.map((j) => ({ type: j.type, lastError: j.lastError, at: j.updatedAt })) },
         messages: [{ side: "firm", authorId: u.id, authorName: u.name, body }],
+        events: [event("raised", u, null, "open")],
       }]);
       await this.tellOps(`New ticket ${t.number}`, t, body, u);
       changed({ kind: "ticket", id: String(t._id) });
@@ -57,31 +74,50 @@ export class TicketsService {
     return (await TicketModel.find().sort({ createdAt: -1 }).lean()).map((t) => summary(t as Ticket));
   }
 
-  async get(id: Types.ObjectId | string): Promise<TicketDto> {
+  private async load(id: Types.ObjectId | string) {
     const t = (await TicketModel.findById(id).lean()) as Ticket | null;
     if (!t) throw notFound("Ticket");
+    return t;
+  }
+
+  async get(id: Types.ObjectId | string): Promise<TicketDto> {
+    const t = await this.load(id);
     return {
       ...summary(t),
       context: {
         page: t.context?.page ?? "",
         appVersion: t.context?.appVersion ?? "",
+        browser: t.context?.browser ?? "",
+        os: t.context?.os ?? "",
         failedJobs: (t.context?.failedJobs ?? []).map((j) => ({ type: j.type ?? "", lastError: j.lastError ?? null, at: j.at! })),
       },
-      messages: t.messages.map((m) => ({ side: m.side, authorName: m.authorName, body: m.body, at: m.at })),
+      messages: await Promise.all(t.messages.map(async (m) => ({ side: m.side, authorName: m.authorName, body: m.body, at: m.at, attachments: await links(m.attachments) }))),
+    };
+  }
+
+  /** The firm's view plus what only operators see: triage, history and internal notes. The platform controller adds the firm. */
+  async getForPlatform(id: Types.ObjectId | string): Promise<Omit<PlatformTicketDto, "orgId" | "companyName">> {
+    const t = await this.load(id);
+    return {
+      ...(await this.get(id)),
+      priority: t.priority ?? "normal",
+      assignee: t.assigneeId ? { id: String(t.assigneeId), name: t.assigneeName ?? "" } : null,
+      events: (t.events ?? []).map((e) => ({ type: e.type, at: e.at, actorName: e.actorName ?? "", from: e.from ?? null, to: e.to ?? null })),
+      notes: await Promise.all((t.notes ?? []).map(async (n) => ({ authorName: n.authorName ?? "", body: n.body, at: n.at, attachments: await links(n.attachments) }))),
+      conversationId: t.conversationId ? String(t.conversationId) : null,
     };
   }
 
   /** A firm member's reply. Anything not already open goes back to open: the firm is waiting on Veenix again. */
-  async reply(id: Types.ObjectId | string, body: string) {
-    const u = await author();
+  async reply(id: Types.ObjectId | string, body: string, files: Ref[] = []) {
+    const u = await author(), text = body.trim(), attachments = await claimAll(files);
     await tx(async () => {
-      const t = await TicketModel.findOneAndUpdate(
-        { _id: id },
-        { $push: { messages: { side: "firm", authorId: u.id, authorName: u.name, body: body.trim() } }, $set: { status: "open" } },
-        { new: true },
-      ).lean();
-      if (!t) throw notFound("Ticket");
-      await this.tellOps(`Reply on ${t.number}`, t, body.trim(), u);
+      const t = await this.load(id);
+      await TicketModel.updateOne({ _id: id }, {
+        $push: { messages: { side: "firm", authorId: u.id, authorName: u.name, body: text, attachments }, ...(t.status !== "open" && { events: event("status", u, t.status, "open") }) },
+        $set: { status: "open" },
+      });
+      await this.tellOps(`Reply on ${t.number}`, t, text, u);
       changed({ kind: "ticket", id: String(t._id) });
     });
   }
@@ -90,15 +126,18 @@ export class TicketsService {
    * The operator's answer, run inside the firm through asPlatform. It sets waiting or resolved only.
    * The raiser is mailed even for a status-only change, so a resolved ticket never goes unnoticed.
    */
-  async platformReply(id: Types.ObjectId | string, input: { body: string; status: "waiting" | "resolved" }) {
-    const u = currentUser(), body = input.body.trim();
+  async platformReply(id: Types.ObjectId | string, input: { body: string; status: "waiting" | "resolved"; attachments?: Ref[] }) {
+    const u = currentUser(), body = input.body.trim(), attachments = await claimAll(input.attachments ?? []);
     await tx(async () => {
       const t = await TicketModel.findById(id).lean();
       if (!t) throw notFound("Ticket");
       if (!body && t.status === input.status) throw rule("Write a reply or change the status");
       await TicketModel.updateOne({ _id: id }, {
         $set: { status: input.status },
-        ...(body && { $push: { messages: { side: "platform", authorId: u.id, authorName: u.name, body } } }),
+        $push: {
+          ...(body && { messages: { side: "platform", authorId: u.id, authorName: u.name, body, attachments } }),
+          ...(t.status !== input.status && { events: event("status", u, t.status, input.status) }),
+        },
       });
       const raiser = await UserModel.findById(t.raisedBy).select("email").lean();
       if (raiser) {
@@ -111,6 +150,37 @@ export class TicketsService {
       }
       changed({ kind: "ticket", id: String(id) });
     });
+  }
+
+  /** Triage by an operator. Only a real change is recorded; assigning needs a platform operator. */
+  async setProperties(id: Types.ObjectId | string, input: TicketPropertiesInput) {
+    const u = currentUser();
+    await tx(async () => {
+      const t = await this.load(id);
+      const set: Record<string, unknown> = {}, events: ReturnType<typeof event>[] = [];
+      if (input.assigneeId !== undefined && String(input.assigneeId ?? "") !== String(t.assigneeId ?? "")) {
+        const a = input.assigneeId ? await UserModel.findOne({ _id: input.assigneeId, platformRole: "superadmin" }).select("name").lean() : null;
+        if (input.assigneeId && !a) throw rule("Choose an operator");
+        set.assigneeId = input.assigneeId ?? null;
+        set.assigneeName = a?.name ?? "";
+        events.push(event("assigned", u, t.assigneeName || null, a?.name ?? null));
+      }
+      if (input.priority && input.priority !== (t.priority ?? "normal")) {
+        set.priority = input.priority;
+        events.push(event("priority", u, t.priority ?? "normal", input.priority));
+      }
+      if (!events.length) return;
+      await TicketModel.updateOne({ _id: id }, { $set: set, $push: { events: { $each: events } } });
+      changed({ kind: "ticket", id: String(id) });
+    });
+  }
+
+  /** An internal note: no email, no status change, never in the firm's view. */
+  async addNote(id: Types.ObjectId | string, input: Pick<TicketNoteInput, "body"> & { attachments?: Ref[] }) {
+    const u = currentUser(), attachments = await claimAll(input.attachments ?? []);
+    const r = await TicketModel.updateOne({ _id: id }, { $push: { notes: { authorId: u.id, authorName: u.name, body: input.body.trim(), attachments } } });
+    if (!r.matchedCount) throw notFound("Ticket");
+    changed({ kind: "ticket", id: String(id) });
   }
 
   private async tellOps(subject: string, t: { _id: unknown; number: string }, body: string, u: { name: string; email: string }) {
