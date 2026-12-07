@@ -25,7 +25,7 @@ export default async function PlatformTicketPage(props: { params: Promise<{ orgI
           </Link>
           <div className="mt-2 flex items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{t.number}</h1>
-            <TicketStatusBadge status={t.status} />
+            <TicketStatusBadge status={t.status} platform />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {t.companyName}, raised by {t.raisedByName || "a member"}{t.source === "veenbot" ? " through VeenBot" : ""} on {formatDateTime(t.createdAt)}
@@ -55,7 +55,7 @@ export default async function PlatformTicketPage(props: { params: Promise<{ orgI
           </Field>
           <Field label="Status" htmlFor="status" required>
             <select id="status" name="status" defaultValue="waiting" className="h-9 rounded-md border border-input bg-transparent px-3 text-sm">
-              <option value="waiting">Waiting on you</option>
+              <option value="waiting">Waiting on firm</option>
               <option value="resolved">Resolved</option>
             </select>
           </Field>

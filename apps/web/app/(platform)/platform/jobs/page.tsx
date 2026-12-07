@@ -1,15 +1,22 @@
 import type { FailedJobDto } from "@veenix/shared";
 import { retryJob } from "@/actions/platform";
 import { ActionButton } from "@/components/ActionButton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ClampedError } from "@/components/platform/ClampedError";
 import { PageHeader } from "@/components/platform/PageHeader";
+import { RelativeTime } from "@/components/platform/RelativeTime";
 import { platformApi } from "@/lib/api";
-import { formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
+const cols = "grid grid-cols-[minmax(150px,200px)_80px_120px_minmax(0,1fr)_auto] items-start gap-x-4 px-5";
+
 export default async function PlatformJobsPage() {
   const jobs = await platformApi<FailedJobDto[]>("/jobs");
+  // One group per job type, the type with most failures first: eleven of one job are one problem to fix.
+  const byType = new Map<string, FailedJobDto[]>();
+  for (const j of jobs) byType.set(j.type, [...(byType.get(j.type) ?? []), j]);
+  const groups = [...byType].sort((a, b) => b[1].length - a[1].length);
+
   return (
     <section className="grid gap-4">
       <PageHeader title="Failed jobs" count={jobs.length} />
@@ -17,33 +24,29 @@ export default async function PlatformJobsPage() {
       {jobs.length === 0 ? (
         <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">No failed jobs.</p>
       ) : (
-        <div className="rounded-xl border bg-card shadow-xs">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Firm</TableHead>
-                <TableHead>Job</TableHead>
-                <TableHead className="text-right">Attempts</TableHead>
-                <TableHead>Last error</TableHead>
-                <TableHead>Failed</TableHead>
-                <TableHead className="text-right" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {jobs.map((j) => (
-                <TableRow key={j.id} className="align-top">
-                  <TableCell className="font-medium">{j.companyName}</TableCell>
-                  <TableCell className="font-mono text-xs">{j.type}</TableCell>
-                  <TableCell className="text-right tabular-nums">{j.attempts}</TableCell>
-                  <TableCell className="max-w-lg break-words text-xs text-muted-foreground">{j.lastError ?? "No error recorded"}</TableCell>
-                  <TableCell className="whitespace-nowrap text-sm">{formatDateTime(j.failedAt)}</TableCell>
-                  <TableCell className="text-right">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+          <div className={`${cols} border-b py-2.5 text-xs font-medium text-muted-foreground`}>
+            <span>Firm</span><span className="text-right">Attempts</span><span>Failed</span><span>Last error</span><span className="w-[72px]"><span className="sr-only">Actions</span></span>
+          </div>
+          {groups.map(([type, list]) => (
+            <section key={type} aria-label={`${type}, ${list.length} failed`}>
+              <h2 className="flex items-center gap-2 border-b bg-muted/50 px-5 py-2">
+                <span className="font-mono text-[13px] font-semibold">{type}</span>
+                <span className="text-xs font-medium tabular-nums text-muted-foreground">{list.length}</span>
+              </h2>
+              <ul className="divide-y border-b last:border-b-0">
+                {list.map((j) => (
+                  <li key={j.id} className={`${cols} py-3 text-[13px]`}>
+                    <span className="font-medium">{j.companyName}</span>
+                    <span className="text-right tabular-nums">{j.attempts}</span>
+                    <RelativeTime value={j.failedAt} className="whitespace-nowrap" />
+                    <ClampedError text={j.lastError ?? "No error recorded"} />
                     <ActionButton size="sm" variant="outline" action={retryJob.bind(null, j.orgId, j.id)} pendingLabel="Retrying...">Retry</ActionButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
     </section>

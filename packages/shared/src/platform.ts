@@ -42,6 +42,13 @@ export function cumulativeSpend(usage: PlatformUsageDto, now: Date = new Date())
   return days;
 }
 
+/** How long a ticket has gone without a message: hours up to two days, then days. Overdue past 24 hours. */
+export function ticketAge(lastMessageAt: Date | string, now: Date = new Date()) {
+  const ms = now.getTime() - new Date(lastMessageAt).getTime();
+  const hours = Math.floor(ms / (DAY / 24));
+  return { label: hours < 1 ? "<1h" : hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`, overdue: ms > DAY };
+}
+
 export type PlatformAlert = { tone: "red" | "amber" | "indigo" | "grey"; title: string; meta: string; href: string };
 
 const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;

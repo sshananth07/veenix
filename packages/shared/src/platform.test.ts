@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FailedJobDto, PlatformFirmDto, PlatformTicketSummaryDto, PlatformUsageDto } from "./dto";
-import { cumulativeSpend, dailySeries, platformAlerts, setupDone } from "./platform";
+import { cumulativeSpend, dailySeries, platformAlerts, setupDone, ticketAge } from "./platform";
 
 const now = new Date("2026-12-16T04:00:00Z"); // 16 Dec, noon in Malaysia
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -108,4 +108,17 @@ describe("platformAlerts", () => {
 
 describe("setupDone", () => {
   it("counts finished setup steps", () => expect(setupDone(setup)).toBe(2));
+});
+
+describe("ticketAge", () => {
+  it("counts hours up to two days, then days, and flags past 24 hours", () => {
+    expect(ticketAge(ago(5 * HOUR), now)).toEqual({ label: "5h", overdue: false });
+    expect(ticketAge(ago(24 * HOUR), now)).toEqual({ label: "24h", overdue: false });
+    expect(ticketAge(ago(26 * HOUR), now)).toEqual({ label: "26h", overdue: true });
+    expect(ticketAge(ago(5 * DAY + 3 * HOUR), now)).toEqual({ label: "5d", overdue: true });
+  });
+
+  it("reads a future or just-now message as under an hour", () => {
+    expect(ticketAge(new Date(now.getTime() + HOUR), now)).toEqual({ label: "<1h", overdue: false });
+  });
 });
