@@ -85,8 +85,8 @@ describe("platformAlerts", () => {
     ]);
     expect(alerts[0]).toMatchObject({ tone: "amber", href: "/platform/tickets/a/old", meta: "Alpha · last message 2 days ago" });
     expect(alerts[1]).toMatchObject({ tone: "red", meta: "Latest: Beta · 10 minutes ago" });
-    expect(alerts[4]).toMatchObject({ tone: "indigo", meta: "Owner invited 9 days ago", href: "/platform/firms" });
-    expect(alerts[5].meta).toBe("No activity since onboarding · 2 of 5 setup steps");
+    expect(alerts[4]).toMatchObject({ tone: "indigo", meta: "Owner invited 9 days ago", href: "/platform/firms/inv" });
+    expect(alerts[5]).toMatchObject({ meta: "No activity since onboarding · 2 of 5 setup steps", href: "/platform/firms/idle" });
   });
 
   it("names a firm gone quiet, and a firm out of allowance in red", () => {
@@ -97,7 +97,7 @@ describe("platformAlerts", () => {
     });
     expect(alerts).toEqual([
       { tone: "red", title: "Alpha is at 104% of its AI allowance", meta: "VeenBot has stopped for this firm until next month", href: "/platform/usage" },
-      { tone: "grey", title: "Sleepy has gone quiet", meta: "Last activity 20 days ago", href: "/platform/firms" },
+      { tone: "grey", title: "Sleepy has gone quiet", meta: "Last activity 20 days ago", href: "/platform/firms/sleepy" },
     ]);
   });
 

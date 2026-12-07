@@ -1,4 +1,4 @@
-import type { PlatformAlert, PlatformFirmDto } from "@veenix/shared";
+import type { PlatformAlert, PlatformFirmDto, TicketStatus } from "@veenix/shared";
 
 /** Operator money is US$ millionths from Veenix's price table. */
 export const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(2)}`;
@@ -34,3 +34,10 @@ export function monthLabel(month: string) {
   const [y, m] = month.split("-").map(Number);
   return new Intl.DateTimeFormat("en-MY", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
+
+/** Ticket status from the operator's side: open means the operator owes a reply. Members see their own wording. */
+export const PLATFORM_TICKET: Record<TicketStatus, { label: string; variant: "warning" | "secondary" | "success" }> = {
+  open: { label: "Needs reply", variant: "warning" },
+  waiting: { label: "Waiting on firm", variant: "secondary" },
+  resolved: { label: "Resolved", variant: "success" },
+};

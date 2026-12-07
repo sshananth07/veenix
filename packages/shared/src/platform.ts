@@ -76,13 +76,13 @@ export function platformAlerts(x: {
   }
 
   for (const f of x.firms.filter((f) => f.state === "invited" && older(f.createdAt, 7))) {
-    alerts.push({ tone: "indigo", title: `${f.companyName} hasn't accepted its invite`, meta: `Owner invited ${since(f.createdAt)}`, href: "/platform/firms" });
+    alerts.push({ tone: "indigo", title: `${f.companyName} hasn't accepted its invite`, meta: `Owner invited ${since(f.createdAt)}`, href: `/platform/firms/${f.id}` });
   }
 
   for (const f of x.firms.filter((f) => f.state === "active" && (!f.lastActivityAt || older(f.lastActivityAt, 14)))) {
     alerts.push(f.lastActivityAt
-      ? { tone: "grey", title: `${f.companyName} has gone quiet`, meta: `Last activity ${since(f.lastActivityAt)}`, href: "/platform/firms" }
-      : { tone: "grey", title: `${f.companyName} has done nothing yet`, meta: `No activity since onboarding · ${setupDone(f.setup)} of 5 setup steps`, href: "/platform/firms" });
+      ? { tone: "grey", title: `${f.companyName} has gone quiet`, meta: `Last activity ${since(f.lastActivityAt)}`, href: `/platform/firms/${f.id}` }
+      : { tone: "grey", title: `${f.companyName} has done nothing yet`, meta: `No activity since onboarding · ${setupDone(f.setup)} of 5 setup steps`, href: `/platform/firms/${f.id}` });
   }
 
   return alerts.slice(0, 6);

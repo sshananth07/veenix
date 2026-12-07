@@ -61,7 +61,7 @@ export async function exitViewAs(orgId: string): Promise<ActionResult> {
   const r = await platformAction(`/firms/${orgId}/view-as`, { method: "DELETE" });
   if (!r.ok) return r;
   (await cookies()).delete(ORG_COOKIE);
-  redirect("/platform/firms");
+  redirect(`/platform/firms/${orgId}`);
 }
 
 export const startFirmExport = async (orgId: string) => done(platformAction(`/firms/${orgId}/export`, { method: "POST" }));

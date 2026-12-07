@@ -1,20 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { AlertCircle, Eye, MoreHorizontal, Search } from "lucide-react";
+import { useState } from "react";
+import { Search } from "lucide-react";
 import type { PlatformFirmDto } from "@veenix/shared";
-import { deleteFirm, reactivateFirm, resendOwnerInvite, restoreFirm, startViewAs, suspendFirm } from "@/actions/platform";
-import { FormDialog } from "@/components/FormDialog";
+import { FirmActionButtons, useFirmActions } from "@/components/platform/firm-actions";
 import { RelativeTime } from "@/components/platform/RelativeTime";
 import { Sparkline } from "@/components/platform/Sparkline";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { StatePill } from "@/components/platform/StatePill";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { ActionResult } from "@/lib/actionResult";
 import { DOT, FIRM_STATE, SETUP_STEPS, usd } from "@/lib/platform";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, initials } from "@/lib/utils";
 
 export type FirmRow = PlatformFirmDto & { spendMicros: number; series: number[] };
 
@@ -23,8 +20,6 @@ const CHIPS: { key: State | "all"; label: string; dot?: string }[] = [
   { key: "all", label: "All" },
   ...(["active", "invited", "suspended", "deleting"] as const).map((key) => ({ key, label: FIRM_STATE[key].label, dot: FIRM_STATE[key].dot })),
 ];
-
-const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 function Sub({ f }: { f: FirmRow }) {
   if (f.deleteAt) return <span className="text-xs font-medium text-red-700">Deletes on {formatDate(f.deleteAt)}</span>;
@@ -47,20 +42,7 @@ function Setup({ setup }: { setup: PlatformFirmDto["setup"] }) {
 export function FirmsTable({ firms }: { firms: FirmRow[] }) {
   const [filter, setFilter] = useState<State | "all">("all");
   const [query, setQuery] = useState("");
-  const [dialog, setDialog] = useState<{ kind: "suspend" | "delete"; firm: FirmRow } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  // One place for every non-dialog action, so a refusal shows above the table whichever control raised it.
-  const run = (key: string, action: () => Promise<ActionResult>) =>
-    startTransition(async () => {
-      setError(null);
-      setBusy(key);
-      const result = await action();
-      if (!result.ok) setError(result.error);
-      setBusy(null);
-    });
+  const actions = useFirmActions();
 
   const q = query.trim().toLowerCase();
   const shown = firms.filter((f) => (filter === "all" || f.state === filter) && (!q || f.companyName.toLowerCase().includes(q)));
@@ -92,12 +74,7 @@ export function FirmsTable({ firms }: { firms: FirmRow[] }) {
         </label>
       </div>
 
-      {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          {error}
-        </p>
-      )}
+      {actions.alert}
 
       <div className="rounded-xl border bg-card shadow-xs">
         <Table className="min-w-[980px]">
@@ -113,23 +90,19 @@ export function FirmsTable({ firms }: { firms: FirmRow[] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((f) => {
-              const state = FIRM_STATE[f.state];
-              return (
+            {shown.map((f) => (
                 <TableRow key={f.id}>
                   <TableCell className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
                       <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-semibold text-primary">{initials(f.companyName)}</span>
                       <div className="flex min-w-0 flex-col gap-px">
-                        <span className="whitespace-nowrap font-semibold">{f.companyName}</span>
+                        <Link href={`/platform/firms/${f.id}`} className="whitespace-nowrap rounded-sm font-semibold outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{f.companyName}</Link>
                         <Sub f={f} />
                       </div>
                     </div>
                   </TableCell>
                   <TableCell className="px-4 py-3">
-                    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-xs font-medium", state.pill)}>
-                      <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", state.dot)} />{state.label}
-                    </span>
+                    <StatePill state={f.state} />
                   </TableCell>
                   <TableCell className="px-4 py-3 text-right tabular-nums">{f.members}</TableCell>
                   <TableCell className="whitespace-nowrap px-4 py-3">
@@ -143,68 +116,16 @@ export function FirmsTable({ firms }: { firms: FirmRow[] }) {
                     </div>
                   </TableCell>
                   <TableCell className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {f.state === "deleting" ? (
-                        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(`${f.id}:undo`, () => restoreFirm(f.id))}>
-                          {busy === `${f.id}:undo` ? "Restoring..." : "Undo deletion"}
-                        </Button>
-                      ) : (
-                        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(`${f.id}:view`, () => startViewAs(f.id))}>
-                          <Eye aria-hidden />{busy === `${f.id}:view` ? "Opening..." : "View as"}
-                        </Button>
-                      )}
-                      <DropdownMenu modal={false}>
-                        <DropdownMenuTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`More actions for ${f.companyName}`}><MoreHorizontal aria-hidden /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem asChild><Link href={`/platform/firms/${f.id}/export`}>Export data</Link></DropdownMenuItem>
-                          {f.state === "invited" && <DropdownMenuItem onSelect={() => run(`${f.id}:resend`, () => resendOwnerInvite(f.id))}>Resend invite</DropdownMenuItem>}
-                          {(f.state === "active" || f.state === "invited") && <DropdownMenuItem onSelect={() => setDialog({ kind: "suspend", firm: f })}>Suspend…</DropdownMenuItem>}
-                          {f.state === "suspended" && <DropdownMenuItem onSelect={() => run(`${f.id}:reactivate`, () => reactivateFirm(f.id))}>Reactivate</DropdownMenuItem>}
-                          {f.state !== "deleting" && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem className="text-red-700 focus:bg-red-50 focus:text-red-700" onSelect={() => setDialog({ kind: "delete", firm: f })}>Delete…</DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
+                    <FirmActionButtons firm={f} actions={actions} />
                   </TableCell>
                 </TableRow>
-              );
-            })}
+            ))}
           </TableBody>
         </Table>
         {shown.length === 0 && <p className="p-8 text-center text-[13px] text-muted-foreground">No firms match.</p>}
       </div>
 
-      {/* Rendered outside the menus: a dialog opened from a menu item would unmount with the menu. */}
-      {dialog?.kind === "suspend" && (
-        <FormDialog
-          open
-          onOpenChange={(open) => !open && setDialog(null)}
-          title={`Suspend ${dialog.firm.companyName}?`}
-          description="Its members are locked out of Veenix, VeenBot and WhatsApp until you reactivate it. Nothing is deleted."
-          submitLabel="Suspend"
-          pendingLabel="Suspending..."
-          destructive
-          action={suspendFirm.bind(null, dialog.firm.id)}
-        />
-      )}
-      {dialog?.kind === "delete" && (
-        <FormDialog
-          open
-          onOpenChange={(open) => !open && setDialog(null)}
-          title={`Delete ${dialog.firm.companyName}?`}
-          description="Its members are locked out now. In 30 days every record, file and setting of this firm is removed for good. You can undo until then. Export its data first if it may want it."
-          submitLabel="Delete in 30 days"
-          pendingLabel="Marking..."
-          destructive
-          action={deleteFirm.bind(null, dialog.firm.id)}
-        />
-      )}
+      {actions.dialogs}
     </div>
   );
 }

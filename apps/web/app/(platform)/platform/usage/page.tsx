@@ -1,10 +1,11 @@
 import { formatNumber, type PlatformUsageDto } from "@veenix/shared";
-import { setFirmAllowance, setOpenAiBudget } from "@/actions/platform";
+import { setOpenAiBudget } from "@/actions/platform";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AllowanceDialog } from "@/components/platform/AllowanceDialog";
 import { PageHeader } from "@/components/platform/PageHeader";
 import { platformApi } from "@/lib/api";
 import { usd } from "@/lib/platform";
@@ -109,17 +110,7 @@ export default async function PlatformUsagePage() {
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-2">
                     <span className="tabular-nums">{usd(f.allowanceMicros)}</span>
-                    <FormDialog
-                      trigger={<Button size="sm" variant="outline">Change</Button>}
-                      title={`${f.companyName}'s monthly allowance`}
-                      description="VeenBot stops for this firm when its month's estimated spend reaches this. A change applies to its next request."
-                      submitLabel="Save"
-                      action={setFirmAllowance.bind(null, f.orgId)}
-                    >
-                      <Field label="Allowance (US$ a month)" htmlFor={`allowance-${f.orgId}`} required>
-                        <Input id={`allowance-${f.orgId}`} name="allowance" type="number" min={0} step="0.01" required defaultValue={usdInput(f.allowanceMicros)} />
-                      </Field>
-                    </FormDialog>
+                    <AllowanceDialog orgId={f.orgId} companyName={f.companyName} allowanceMicros={f.allowanceMicros} />
                   </div>
                 </TableCell>
               </TableRow>
