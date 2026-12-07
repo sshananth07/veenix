@@ -20,3 +20,4 @@ apps/web/prisma/dev.db-journal
 _bmad
 _bmad-output
 .claude/skills/bmad-*
+.vercel
