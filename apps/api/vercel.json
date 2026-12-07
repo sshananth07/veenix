@@ -1,5 +1,13 @@
 {
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "buildCommand": "pnpm --filter @veenix/shared build && pnpm --filter api build",
-  "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "0 0 * * *" }]
+  "crons": [
+    {
+      "path": "/v1/internal/jobs/run",
+      "schedule": "0 0 * * *"
+    }
+  ],
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
 }

@@ -1,4 +1,7 @@
 {
-  "regions": ["sin1"],
-  "buildCommand": "pnpm --filter @veenix/shared build && next build"
+  "regions": [
+    "sin1"
+  ],
+  "buildCommand": "pnpm --filter @veenix/shared build && next build",
+  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
 }
