@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Param, Post } from "@nestjs/common";
+import { Controller, Delete, Get, Param, Post, Query } from "@nestjs/common";
 import { Types } from "mongoose";
 import { projectFilesInput } from "@veenix/shared";
 import { Can } from "../common/decorators";
@@ -17,8 +17,8 @@ export class FilesController {
   @Can("file:write") @Delete("files/:id") remove(@OidParam("id") id: Types.ObjectId) { return this.files.remove(id); }
   @Can() @Get("downloads/logo") logo() { return this.files.download("logo"); }
   @Can("project:read") @Get("downloads/:kind/:id")
-  download(@Param("kind") kind: string, @Param("id") id: string) {
+  download(@Param("kind") kind: string, @Param("id") id: string, @Query("download") attachment?: string) {
     if (!KINDS.includes(kind as DownloadKind)) throw notFound("File");
-    return this.files.download(kind as DownloadKind, oid(id));
+    return this.files.download(kind as DownloadKind, oid(id), attachment === "1");
   }
 }

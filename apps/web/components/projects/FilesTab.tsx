@@ -1,10 +1,11 @@
-import { File, FileImage, FileSpreadsheet, FileText, FolderOpen, Trash2 } from "lucide-react";
+import { Download, Eye, File, FileImage, FileSpreadsheet, FileText, FolderOpen, Trash2 } from "lucide-react";
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { deleteProjectFile } from "@/actions/files";
 import { formatFileSize } from "@/lib/files";
 import { formatDate } from "@/lib/utils";
 import { FormDialog } from "@/components/FormDialog";
 import { FileUploadDropzone } from "@/components/projects/FileUploadDropzone";
+import { FilesCard } from "@/components/projects/FilesCard";
 import { Can } from "@/components/RoleGate";
 
 const ICONS: Record<string, { icon: typeof File; tint: string }> = {
@@ -15,6 +16,9 @@ const ICONS: Record<string, { icon: typeof File; tint: string }> = {
   "application/vnd.ms-excel": { icon: FileSpreadsheet, tint: "bg-emerald-100 text-emerald-700" },
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { icon: FileSpreadsheet, tint: "bg-emerald-100 text-emerald-700" },
 };
+
+const ICON_BUTTON =
+  "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
 export function FilesTab({ project }: { project: ProjectDetail }) {
   const files = project.files;
@@ -35,52 +39,53 @@ export function FilesTab({ project }: { project: ProjectDetail }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight">Files</h2>
-          <p className="text-sm text-muted-foreground">
-            {files.length} {files.length === 1 ? "file" : "files"}
-          </p>
-        </div>
-        <div className="w-full max-w-sm">
-          <Can perm="file:write">
-            <FileUploadDropzone projectId={project.id} compact />
-          </Can>
-        </div>
-      </div>
-
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
+    <FilesCard projectId={project.id} count={files.length}>
+      <ul className="-mx-6 -mb-6 divide-y">
         {files.map((f) => {
           const { icon: Icon, tint } = ICONS[f.contentType] ?? { icon: File, tint: "bg-muted text-muted-foreground" };
+          const href = `/api/uploads/file/${f.id}`;
+          // Browsers show PDFs and images in a tab; Word and Excel files only download.
+          const previewable = f.contentType === "application/pdf" || f.contentType.startsWith("image/");
           return (
-            <li key={f.id} className="flex items-center gap-3 px-4 py-3">
+            <li key={f.id} className="flex items-center gap-4 px-6 py-3 transition-colors hover:bg-muted/50">
               <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tint}`}>
                 <Icon className="h-5 w-5" />
               </span>
-              <a href={`/api/uploads/file/${f.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 hover:underline">
-                <div className="truncate font-medium">{f.name}</div>
+              <div className="min-w-0 flex-1">
+                <a href={href} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium transition-colors hover:text-primary">
+                  {f.name}
+                </a>
                 <div className="text-xs text-muted-foreground">
                   {formatFileSize(f.size)} · Uploaded {formatDate(f.createdAt)}
                 </div>
-              </a>
-              <FormDialog
-                perm="file:write"
-                destructive
-                title={`Delete "${f.name}"?`}
-                description="This cannot be undone."
-                submitLabel="Delete file"
-                action={deleteProjectFile.bind(null, f.id)}
-                trigger={
-                  <button className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600" aria-label={`Delete ${f.name}`} title="Delete file">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                }
-              />
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {previewable && (
+                  <a href={href} target="_blank" rel="noreferrer" className={ICON_BUTTON} aria-label={`Preview ${f.name}`} title="Preview">
+                    <Eye className="h-4 w-4" />
+                  </a>
+                )}
+                <a href={`${href}?download=1`} className={ICON_BUTTON} aria-label={`Download ${f.name}`} title="Download">
+                  <Download className="h-4 w-4" />
+                </a>
+                <FormDialog
+                  perm="file:write"
+                  destructive
+                  title={`Delete "${f.name}"?`}
+                  description="This cannot be undone."
+                  submitLabel="Delete file"
+                  action={deleteProjectFile.bind(null, f.id)}
+                  trigger={
+                    <button className={`${ICON_BUTTON} hover:bg-red-50 hover:text-red-600`} aria-label={`Delete ${f.name}`} title="Delete file">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  }
+                />
+              </div>
             </li>
           );
         })}
       </ul>
-    </div>
+    </FilesCard>
   );
 }

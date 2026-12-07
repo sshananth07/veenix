@@ -36,11 +36,11 @@ export class FilesService {
     });
   }
 
-  /** A 5-minute link to a stored file. The owning record is read through the tenant plugin, so access follows project scope. */
-  async download(kind: DownloadKind | "logo", id?: Id): Promise<{ url: string }> {
+  /** A 5-minute link to a stored file, opened in the browser or (attachment) saved. The owning record is read through the tenant plugin, so access follows project scope. */
+  async download(kind: DownloadKind | "logo", id?: Id, attachment = false): Promise<{ url: string }> {
     const found = await this.locate(kind, id);
     if (!found?.key) throw notFound("File");
-    return { url: await downloadUrl(found.key, found.name ?? "file") };
+    return { url: await downloadUrl(found.key, found.name ?? "file", !attachment) };
   }
 
   async locate(kind: DownloadKind | "logo", id?: Id): Promise<{ key: string | null | undefined; name?: string | null } | null> {
