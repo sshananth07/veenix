@@ -11,11 +11,12 @@
 **Spec:** [../spec.md](../spec.md) §19.
 
 ## Constraints to know first
+- **Launch decision (2026-12-07): Hobby and Atlas M0, free early access.** The steps below say where Hobby differs. Move to Pro and M10 before charging anyone.
 - **Vercel Pro before paying customers.**
   - **Terms:** Hobby is for non-commercial use only.
   - **Timing:** Hobby's cron runs only once a day, so a job runs when the next request arrives after it's due. That is late for task reminders (`assistant.reminder`), the morning summary (`assistant.morning`), email retries and room concepts, and they may not come at all on a quiet day. Pro's per-minute cron runs them on time.
-- **Function duration:** jobs run inside the request that started them (`waitUntil`). A high-quality concept render can take up to 5 minutes (`lockMs: 300_000` in `concepts.jobs.ts`), and an assistant turn with documents takes well over a minute. On Pro, set the API project's **Settings → Functions → Max Duration to 800 s**. The default of 300 s cuts off the slowest renders; the job lock then expires and the render is retried and charged again.
-- **Atlas M0 (free)** has no continuous backups. Use **M10 or above** before real customer data goes in (spec §19 backups). The app needs one Atlas Search index (`search_entries`), so M0 is fine for a trial.
+- **Function duration:** jobs run inside the request that started them (`waitUntil`). A high-quality concept render can take up to 5 minutes (`lockMs: 300_000` in `concepts.jobs.ts`), and an assistant turn with documents takes well over a minute. On Pro, set the API project's **Settings → Functions → Max Duration to 800 s**. The default of 300 s cuts off the slowest renders; the job lock then expires and the render is retried and charged again. **On Hobby, 300 s is the ceiling:** most renders fit, the slowest may fail and retry. Watch the OpenAI bill for repeats.
+- **Atlas M0 (free)** has no continuous backups. Use **M10 or above** before real customer data goes in (spec §19 backups). **On M0, take your own backup** at least weekly: `mongodump --uri "$MONGODB_URI" --out backups/<date>`, kept off your laptop too. The app needs one Atlas Search index (`search_entries`), so M0 is fine for a trial.
 - **Static IPs:** Hobby has none, so Atlas network access needs either the Atlas Vercel integration or `0.0.0.0/0` with a strong database password over TLS. Pro or Enterprise static IPs remove that.
 - **Legal pages:** the app has no privacy notice or terms page yet. Add them before inviting customers, including the disclosure that platform operators can open a firm's account ("open in firm"). The Personal Data Protection Act (PDPA) requires a privacy notice.
 
@@ -64,11 +65,12 @@
   - Install command `pnpm install`.
   - Build command `pnpm --filter @veenix/shared build && pnpm --filter api build`.
   - ⚠ Verify in Vercel's NestJS guide that it runs `src/main.ts` as written in plan 03. If it expects an exported handler instead, export the app from `main.ts` as the guide shows; `createApp()` already exists for this.
-  - Add `apps/api/vercel.json` (per-minute cron needs Pro):
+  - Add `apps/api/vercel.json`. **On Hobby the schedule must be daily**, or the deploy is refused:
     ```json
-    { "regions": ["sin1"], "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "* * * * *" }] }
+    { "regions": ["sin1"], "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "0 0 * * *" }] }
     ```
-  - Set Max Duration to 800 s (see Constraints).
+    On Pro, change it to `"* * * * *"`.
+  - Set Max Duration to 800 s on Pro, or 300 s on Hobby (see Constraints).
   - Env (`apps/api/.env.example` lists every variable), mark every secret as Sensitive:
 
     | Variable | Production value |
@@ -112,7 +114,7 @@
   - Upload a file (proves the R2 CORS policy), generate a PDF and email it.
   - Ask VeenBot a question about a project.
   - Raise a support ticket and see it in the operator console.
-  - Wait two minutes and check that no job is stuck `pending` past its `runAt` (proves the cron).
+  - On Pro: wait two minutes and check that no job is stuck `pending` past its `runAt` (proves the cron). On Hobby: call `/v1/internal/jobs/run` once with `Authorization: Bearer $CRON_SECRET` and check it returns 200.
 - [ ] **Before inviting customers:**
   - Go through the release-gate checklist in spec §18. Every box must be ticked. `pnpm audit --prod --audit-level high` was clean on 2026-12-07.
-  - The privacy notice and terms are live (see Constraints).
+  - The privacy notice and terms (`/privacy`, `/terms`) have their placeholders filled in `apps/web/app/(legal)/company.ts`, a Malay version (the PDPA asks for the notice in Malay and English), and a lawyer's review.
