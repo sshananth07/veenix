@@ -1,4 +1,4 @@
-import { formatNumber, type PlatformUsageDto } from "@veenix/shared";
+import { dailySeries, formatNumber, type PlatformUsageDto } from "@veenix/shared";
 import { setOpenAiBudget } from "@/actions/platform";
 import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
@@ -7,8 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AllowanceDialog } from "@/components/platform/AllowanceDialog";
 import { PageHeader } from "@/components/platform/PageHeader";
+import { Sparkline } from "@/components/platform/Sparkline";
+import { SpendChartCard } from "@/components/platform/SpendChart";
+import { SpendMeter } from "@/components/platform/SpendMeter";
 import { platformApi } from "@/lib/api";
-import { usd } from "@/lib/platform";
+import { monthLabel, pctTone, usd } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -16,21 +19,24 @@ export const dynamic = "force-dynamic";
 const usdInput = (micros: number | null) => (micros == null ? "" : (micros / 1_000_000).toFixed(2));
 const tokens = (n: number) => formatNumber(n, 0);
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+function Stat({ label, value, note, noteClassName, children }: { label: string; value: string; note?: string; noteClassName?: string; children?: React.ReactNode }) {
   return (
     <div className="rounded-xl border bg-card p-4 shadow-xs">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
-      {note && <div className="mt-0.5 text-xs text-muted-foreground">{note}</div>}
+      {children && <div className="mt-2">{children}</div>}
+      {note && <div className={cn("mt-1 text-xs text-muted-foreground", noteClassName)}>{note}</div>}
     </div>
   );
 }
 
 export default async function PlatformUsagePage() {
   const u = await platformApi<PlatformUsageDto>("/usage");
+  const now = new Date();
+  const projectedPct = u.budgetMicros ? Math.floor((u.projectedMicros / u.budgetMicros) * 100) : null;
   return (
     <section className="grid gap-4">
-      <PageHeader title="AI usage" meta={`${u.month}, Malaysia time`}>
+      <PageHeader title="AI usage" meta={`${monthLabel(u.month)}, Malaysia time`}>
         <FormDialog
           trigger={<Button size="sm" variant="outline">{u.budgetMicros == null ? "Set OpenAI budget" : "Change OpenAI budget"}</Button>}
           title="Monthly OpenAI budget"
@@ -51,18 +57,24 @@ export default async function PlatformUsagePage() {
         <Stat
           label="OpenAI budget"
           value={u.budgetMicros == null ? "Not set" : `${u.budgetPct}% of ${usd(u.budgetMicros)}`}
-          note={u.budgetMicros == null ? "Set one to be warned at 80%" : undefined}
-        />
+          note={u.budgetMicros == null ? "Set one to be warned at 80%" : `Heading for ${usd(u.projectedMicros)} (${projectedPct}%) by month-end`}
+          noteClassName={projectedPct === null ? undefined : cn(projectedPct >= 80 && "font-medium", pctTone(projectedPct))}
+        >
+          {u.budgetMicros != null && <SpendMeter spent={u.total.micros} projected={u.projectedMicros} whole={u.budgetMicros} />}
+        </Stat>
         <Stat label="Tokens" value={tokens(u.total.input + u.total.output)} note={`${tokens(u.total.input)} in (${tokens(u.total.cached)} cached), ${tokens(u.total.output)} out`} />
       </div>
 
+      <SpendChartCard usage={u} />
+
       <div className="rounded-xl border bg-card shadow-xs">
-        <Table>
+        <Table className="min-w-[1120px]">
           <TableHeader>
             <TableRow>
               <TableHead>Firm</TableHead>
               <TableHead className="text-right">Spent</TableHead>
-              <TableHead className="text-right">Of allowance</TableHead>
+              <TableHead>Allowance use</TableHead>
+              <TableHead>Daily spend</TableHead>
               <TableHead className="text-right">Input</TableHead>
               <TableHead className="text-right">Cached</TableHead>
               <TableHead className="text-right">Output</TableHead>
@@ -101,8 +113,16 @@ export default async function PlatformUsagePage() {
                   </details>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{usd(f.micros)}</TableCell>
-                <TableCell className={cn("text-right tabular-nums", f.allowancePct >= 100 ? "font-semibold text-destructive" : f.allowancePct >= 80 && "font-semibold text-amber-600")}>
-                  {f.allowancePct}%
+                <TableCell>
+                  <div className="flex h-5 items-center gap-2.5">
+                    <SpendMeter spent={f.micros} whole={f.allowanceMicros} allowance className="w-24" />
+                    <span className={cn("w-10 text-right text-[13px] tabular-nums", f.allowancePct >= 80 ? "font-semibold" : "text-muted-foreground", f.allowancePct >= 80 && pctTone(f.allowancePct))}>{f.allowancePct}%</span>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <div className="flex h-5 items-center">
+                    <Sparkline values={dailySeries(f.byDay, u.month, now)} label={`Daily AI spend this month for ${f.companyName}`} height={20} />
+                  </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{tokens(f.input)}</TableCell>
                 <TableCell className="text-right tabular-nums">{tokens(f.cached)}</TableCell>

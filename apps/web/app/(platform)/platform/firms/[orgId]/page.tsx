@@ -83,7 +83,7 @@ export default async function FirmPage(props: { params: Promise<{ orgId: string 
                     <span className="text-[13px] text-muted-foreground">of {usd(use.allowanceMicros)} allowance</span>
                     <span className={cn("ml-auto text-[13px] font-semibold tabular-nums", pctTone(use.allowancePct))}>{use.allowancePct}%</span>
                   </div>
-                  <SpendMeter spent={use.micros} whole={use.allowanceMicros} className={cn(use.allowancePct >= 100 && "[&>span:last-child]:bg-red-600", use.allowancePct >= 80 && use.allowancePct < 100 && "[&>span:last-child]:bg-amber-500")} />
+                  <SpendMeter spent={use.micros} whole={use.allowanceMicros} allowance />
                   {use.allowancePct >= 100 && <p className="text-xs text-red-700">VeenBot has stopped for this firm until next month.</p>}
                 </div>
                 {use.micros === 0 ? (

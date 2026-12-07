@@ -1,5 +1,5 @@
 import { cumulativeSpend, formatDate, type PlatformUsageDto } from "@veenix/shared";
-import { usd } from "@/lib/platform";
+import { monthLabel, usd } from "@/lib/platform";
 
 const axis = (micros: number) => `$${(micros / 1_000_000).toFixed(micros >= 10_000_000 ? 0 : 2)}`;
 const short = (day: string) => formatDate(`${day}T12:00:00+08:00`).replace(/ \d{4}$/, "");
@@ -62,5 +62,18 @@ export function SpendChart({ usage }: { usage: PlatformUsageDto }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The chart with its title, the same on Overview and AI usage. */
+export function SpendChartCard({ usage }: { usage: PlatformUsageDto }) {
+  return (
+    <section aria-labelledby="spend-h" className="flex min-w-0 flex-col gap-3.5 rounded-xl border bg-card px-5 py-[18px]">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 id="spend-h" className="text-[15px] font-semibold">AI spend, {monthLabel(usage.month).split(" ")[0]} so far</h2>
+        <span className="text-xs text-muted-foreground">Running total across all firms, estimated from Veenix&apos;s price table</span>
+      </div>
+      <SpendChart usage={usage} />
+    </section>
   );
 }

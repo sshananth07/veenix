@@ -5,7 +5,7 @@ import {
   type FailedJobDto, type PlatformFirmDto, type PlatformTicketSummaryDto, type PlatformUsageDto, type ServiceHealthDto,
 } from "@veenix/shared";
 import { PageHeader } from "@/components/platform/PageHeader";
-import { SpendChart } from "@/components/platform/SpendChart";
+import { SpendChartCard } from "@/components/platform/SpendChart";
 import { SpendMeter } from "@/components/platform/SpendMeter";
 import { Button } from "@/components/ui/button";
 import { platformApi } from "@/lib/api";
@@ -91,13 +91,7 @@ export default async function OverviewPage() {
       </div>
 
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] gap-4">
-        <section aria-labelledby="spend-h" className={cn(card, "flex flex-col gap-3.5 px-5 py-[18px]")}>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 id="spend-h" className="text-[15px] font-semibold">AI spend, {monthLabel(usage.month).split(" ")[0]} so far</h2>
-            <span className="text-xs text-muted-foreground">Running total across all firms, estimated from Veenix&apos;s price table</span>
-          </div>
-          <SpendChart usage={usage} />
-        </section>
+        <SpendChartCard usage={usage} />
 
         <section aria-labelledby="att-h" className={cn(card, "flex flex-col")}>
           <div className="flex items-baseline gap-2 px-[18px] pb-2.5 pt-4">
