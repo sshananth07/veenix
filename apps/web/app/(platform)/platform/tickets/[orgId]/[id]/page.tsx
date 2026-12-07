@@ -5,10 +5,10 @@ import { OpenInFirm } from "@/components/platform/OpenInFirm";
 import { PageHeader } from "@/components/platform/PageHeader";
 import { RelativeTime } from "@/components/platform/RelativeTime";
 import { TicketComposer } from "@/components/platform/TicketComposer";
-import { PRIORITY_LABEL, TicketProperties } from "@/components/platform/TicketProperties";
+import { TicketProperties } from "@/components/platform/TicketProperties";
 import { TicketStatusMenu } from "@/components/platform/TicketStatusMenu";
 import { platformApi } from "@/lib/api";
-import { PLATFORM_TICKET } from "@/lib/platform";
+import { PLATFORM_TICKET, PRIORITY_LABEL } from "@/lib/platform";
 import { cn, formatDateTime, initials } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";

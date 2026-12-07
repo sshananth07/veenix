@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { TICKET_PRIORITIES, type OperatorDto, type TicketPriority } from "@veenix/shared";
 import { setTicketProperties } from "@/actions/platform";
-
-export const PRIORITY_LABEL: Record<TicketPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
+import { PRIORITY_LABEL } from "@/lib/platform";
 
 const select = "h-8 max-w-44 rounded-md border border-input bg-background px-2 text-[13px] shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60";
 

@@ -1,4 +1,4 @@
-import type { PlatformAlert, PlatformFirmDto, TicketStatus } from "@veenix/shared";
+import type { PlatformAlert, PlatformFirmDto, TicketPriority, TicketStatus } from "@veenix/shared";
 
 /** Operator money is US$ millionths from Veenix's price table. */
 export const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(2)}`;
@@ -41,3 +41,5 @@ export const PLATFORM_TICKET: Record<TicketStatus, { label: string; variant: "wa
   waiting: { label: "Waiting on firm", variant: "secondary" },
   resolved: { label: "Resolved", variant: "success" },
 };
+
+export const PRIORITY_LABEL: Record<TicketPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
