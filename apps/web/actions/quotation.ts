@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { apiAction } from "@/lib/api";
 import { parseTermRows } from "@/lib/paymentTerms";
-import { num, str, type ActionResult } from "@/lib/actionResult";
+import { BAD_AMOUNT, money, num, str, type ActionResult } from "@/lib/actionResult";
 
 // Most quotation actions only know the quotation id, so they refresh every project page.
 const done = async (r: ActionResult) => {
@@ -41,10 +41,12 @@ export async function sendQuotation(quotationId: string): Promise<ActionResult> 
 }
 
 // Stand-in for the client-facing link until a portal exists: records what the client did.
-export async function recordClientResponse(quotationId: string, response: "VIEWED" | "ACCEPTED", note?: string): Promise<ActionResult> {
-  return response === "ACCEPTED"
-    ? post(`/quotations/${quotationId}/accept`, { signedBy: note || null })
-    : post(`/quotations/${quotationId}/viewed`);
+export async function recordClientViewed(quotationId: string): Promise<ActionResult> {
+  return post(`/quotations/${quotationId}/viewed`);
+}
+
+export async function recordClientSignature(quotationId: string, formData: FormData): Promise<ActionResult> {
+  return post(`/quotations/${quotationId}/accept`, { signedBy: str(formData, "signedBy") });
 }
 
 // The client asked something (call, WhatsApp, site visit). The version waits for our reply.
@@ -59,4 +61,19 @@ export async function recordReply(quotationId: string, formData: FormData): Prom
 
 export async function applyMarkupToAll(quotationId: string, formData: FormData): Promise<ActionResult> {
   return post(`/quotations/${quotationId}/markup`, { markupPct: num(formData, "markupPct") });
+}
+
+/** The job's SST rate, typed as a percentage; "firm" goes back to the firm's rate. */
+export async function setProjectTax(projectId: string, formData: FormData): Promise<ActionResult> {
+  const pct = num(formData, "sstPct");
+  const firm = str(formData, "rate") === "firm";
+  if (!firm && pct == null) return { ok: false, error: "Enter the SST rate" };
+  const sstBps = firm ? null : Math.round(pct! * 100);
+  return apiAction(`/projects/${projectId}/tax`, { method: "PUT", body: { sstBps } }).then(done);
+}
+
+export async function setQuotationOffer(quotationId: string, formData: FormData): Promise<ActionResult> {
+  const discount = money(formData, "discount") ?? 0;
+  if (Number.isNaN(discount)) return { ok: false, error: BAD_AMOUNT };
+  return apiAction(`/quotations/${quotationId}/offer`, { method: "PUT", body: { discount, validUntil: str(formData, "validUntil") || null } }).then(done);
 }

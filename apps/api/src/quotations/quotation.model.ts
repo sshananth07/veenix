@@ -16,7 +16,7 @@ const lineSchema = new Schema({
   clientPrice: sen(),
   seq: { type: Number, default: 0 },
 });
-const termSchema = new Schema({ seq: { type: Number, required: true }, name: { type: String, required: true }, trigger: { type: String, default: "-" }, pct: { type: Number, required: true } });
+const termSchema = new Schema({ seq: { type: Number, required: true }, name: { type: String, required: true }, trigger: { type: String, default: "-" }, pct: { type: Number, required: true }, retention: { type: Boolean, default: false } });
 const eventSchema = new Schema({ type: { type: String, required: true }, note: text(), actorId: { type: ObjectId, default: null } }, { timestamps: { createdAt: true, updatedAt: false } });
 
 const quotationSchema = new Schema(
@@ -30,6 +30,10 @@ const quotationSchema = new Schema(
     viewedAt: { type: Date, default: null },
     acceptedAt: { type: Date, default: null },
     signedBy: text(),
+    // The SST rate this version was priced at (basis points). Every total derived from it uses this, never the firm's current rate.
+    sstBps: { type: Number, required: true },
+    discount: sen(), // off the lines' subtotal, before SST
+    validUntil: { type: Date, default: null },
     lineItems: { type: [lineSchema], default: [] },
     terms: { type: [termSchema], default: [] },
     events: { type: [eventSchema], default: [] },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allocate, lineTotal, parseRinggit, senToInput, splitSstInclusive, sstOn, withMarkup } from "./money";
-import { formatCurrency, formatBudget } from "./format";
+import { bankTransferLine, formatCurrency, formatBudget } from "./format";
 
 describe("parseRinggit", () => {
   it("reads ringgit text into sen", () => {
@@ -41,7 +41,7 @@ describe("rounding", () => {
 
 describe("display", () => {
   it("formats sen as ringgit", () => {
-    expect(formatCurrency(123450)).toBe("RM 1,234.50");
+    expect(formatCurrency(123450)).toBe("RM 1,235");
     expect(formatCurrency(120000)).toBe("RM 1,200");
     expect(senToInput(123450)).toBe("1234.50");
     expect(senToInput(120000)).toBe("1200");
@@ -50,5 +50,16 @@ describe("display", () => {
   it("formats budgets in sen", () => {
     expect(formatBudget(10_000_000, 20_000_000)).toBe("RM 100k – 200k");
     expect(formatBudget(null, null)).toBeNull();
+  });
+});
+
+describe("bankTransferLine", () => {
+  const org = { companyName: "Wawasan Interior", bankAccountName: "Wawasan Interior Sdn Bhd", bankName: "Maybank", bankAccount: "5123 4567 8901" };
+  it("names the account holder, bank and number from Settings", () => {
+    expect(bankTransferLine(org)).toBe("Bank transfer to Wawasan Interior Sdn Bhd, Maybank 5123 4567 8901");
+  });
+  it("falls back to the company name, and is null with no account number", () => {
+    expect(bankTransferLine({ ...org, bankAccountName: " " })).toBe("Bank transfer to Wawasan Interior, Maybank 5123 4567 8901");
+    expect(bankTransferLine({ ...org, bankAccount: "" })).toBeNull();
   });
 });

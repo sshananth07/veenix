@@ -1,4 +1,4 @@
-export { MY_STATES, addressLines, composeAddress, hasStructuredAddress, isPostcode, type AddressParts } from "@veenix/shared";
+export { MY_STATES, addressLines, composeAddress, hasStructuredAddress, isPostcode, stateFromPostcode, type AddressParts } from "@veenix/shared";
 
 // Reads the address fields out of a form. The API checks them. For a required
 // address, blanks go as "" so the API answers with its own message ("City is required").

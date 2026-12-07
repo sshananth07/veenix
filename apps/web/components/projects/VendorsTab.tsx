@@ -6,7 +6,7 @@ import { requireOrg } from "@/lib/session";
 import { getPackages } from "@/lib/procurement";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { AwardedVendors } from "@/components/projects/vendors/AwardedVendors";
+import { AwardedVendors, CancelledAwards } from "@/components/projects/vendors/AwardedVendors";
 import { InvitedVendorsTable } from "@/components/projects/vendors/InvitedVendorsTable";
 import { PackageSummaryCard } from "@/components/projects/vendors/PackageSummaryCard";
 
@@ -21,6 +21,7 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
 
   const invited = packages.flatMap((p) => (!p.po && p.rfq && p.rfq.quotes.length > 0 ? [{ bom: p.bom, rfq: p.rfq }] : []));
   const awarded = packages.flatMap((p) => (p.po ? [{ bom: p.bom, rfq: p.rfq, po: p.po }] : []));
+  const cancelled = project.cancelledPurchaseOrders ?? [];
   const invitedVendorCount = invited.reduce((s, i) => s + i.rfq.quotes.length, 0);
 
   if (packages.length === 0) {
@@ -44,7 +45,7 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 @5xl:grid-cols-5">
         <Stat icon={Inbox} label="Needs RFQ" value={count("REQUEST")} />
         <Stat icon={Hourglass} label="Awaiting quotes" value={count("AWAITING")} />
         <Stat icon={ListChecks} label="Ready to accept" value={count("COMPARE")} tone={count("COMPARE") > 0 ? "alert" : undefined} />
@@ -53,7 +54,7 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
       </div>
 
       <Section title="Outsourced packages" chip={`${packages.length} ${packages.length === 1 ? "package" : "packages"}`}>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @7xl:grid-cols-3">
           {packages.map((p) => (
             <PackageSummaryCard key={p.bom.id} bom={p.bom} rfq={p.rfq} po={p.po} stage={p.stage} workItemName={workItemName(p.bom.workItemId)} vendors={vendors} />
           ))}
@@ -90,6 +91,12 @@ export async function VendorsTab({ project }: { project: ProjectDetail }) {
           <AwardedVendors items={awarded} />
         </Section>
       )}
+
+      {cancelled.length > 0 && (
+        <Section title="Cancelled awards" chip={`${cancelled.length} cancelled`}>
+          <CancelledAwards pos={cancelled} bomName={(rfqId) => project.bomItems.find((b) => b.id === project.rfqs.find((r) => r.id === rfqId)?.bomItemId)?.workPackage ?? "No package"} />
+        </Section>
+      )}
     </div>
   );
 }
@@ -111,7 +118,7 @@ function Section({ title, chip, action, children }: { title: string; chip: strin
 
 function Stat({ icon: Icon, label, value, tone }: { icon: typeof Inbox; label: string; value: number; tone?: "alert" }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm">
+    <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs">
       <span className={cn("flex h-10 w-10 items-center justify-center rounded-xl", tone === "alert" ? "bg-amber-100 text-amber-800" : "bg-primary/10 text-primary")}>
         <Icon className="h-5 w-5" />
       </span>

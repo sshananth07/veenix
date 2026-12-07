@@ -24,6 +24,7 @@ export type VendorFormValues = {
 export function VendorFormDialog({ vendor, trigger }: { vendor?: VendorFormValues; trigger?: React.ReactNode }) {
   return (
     <FormDialog
+      perm="vendor:write"
       trigger={
         trigger ?? (
           <Button variant={vendor ? "outline" : "default"} size={vendor ? "sm" : "default"}>

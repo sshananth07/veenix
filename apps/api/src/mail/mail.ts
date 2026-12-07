@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import nodemailer from "nodemailer";
 import { env } from "../config/env";
 import { enqueue, registerJob } from "../jobs/jobs";
@@ -13,6 +14,7 @@ export interface MailJob {
   documentId?: string;
 }
 
+const log = new Logger("Mail");
 const transport = nodemailer.createTransport(env.SMTP_URL);
 
 export async function sendMailNow(job: MailJob) {
@@ -23,7 +25,17 @@ export async function sendMailNow(job: MailJob) {
   }
 }
 
+/** Throws when the mail server can't be reached or refuses the login; for the health check. */
+export const mailReady = () => transport.verify();
+
 /** Queues an email in the caller's transaction. */
 export const queueMail = (job: MailJob) => enqueue("mail.send", job);
+
+/** Queues one email per OPS_ALERT_EMAIL address. With none set it logs instead, so nothing fails for lack of an address. */
+export async function mailOps(subject: string, text: string) {
+  const to = env.OPS_ALERT_EMAIL.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!to.length) return log.error(`${subject}. Set OPS_ALERT_EMAIL to be emailed about this.`);
+  for (const address of to) await queueMail({ to: address, subject, text });
+}
 
 registerJob<MailJob>("mail.send", sendMailNow);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LEAD_STATUSES, PROJECT_STAGES } from "../enums";
+import { LEAD_STATUSES } from "../enums";
 import { addressParts, dateOrNull, optText, requiredAddress, sen } from "./common";
 
 export const leadInput = z
@@ -30,13 +30,16 @@ export const leadActivityInput = z.strictObject({
   author: optText(120),
 });
 
+/** A new project starts at one of these; the later stages follow the work. */
+export const CONVERT_STAGES = ["SITE_VISIT", "QUOTING"] as const;
+
 export const convertLeadInput = z
   .strictObject({
     projectName: z.string().trim().min(1, "Project name is required").max(200),
     targetStart: dateOrNull,
     targetHandover: dateOrNull,
     projectOwner: optText(120),
-    nextStage: z.enum(PROJECT_STAGES).default("SITE_VISIT"),
+    nextStage: z.enum(CONVERT_STAGES).default("SITE_VISIT"),
     /** Sent only when the lead has no full address yet. */
     address: z.strictObject(requiredAddress).nullable().default(null),
   })

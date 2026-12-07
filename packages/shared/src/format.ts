@@ -1,10 +1,9 @@
 import type { Sen } from "./money";
-import { MY_TZ } from "./time";
+import { daysBetween, MY_TZ, mytStartOfDay } from "./time";
 
-/** "RM 1,234.50", or "RM 1,200" when there are no sen. */
+/** Whole ringgit, for totals and KPIs: "RM 1,235". Breakdowns, documents and unit prices use formatMoney2. */
 export function formatCurrency(sen: Sen): string {
-  const digits = sen % 100 === 0 ? 0 : 2;
-  return "RM " + new Intl.NumberFormat("en-MY", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(sen / 100);
+  return "RM " + new Intl.NumberFormat("en-MY", { maximumFractionDigits: 0 }).format(Math.round(sen / 100) || 0);
 }
 
 /** Always two decimals: "RM 1,200.00". */
@@ -46,4 +45,23 @@ export function formatDateTime(value: Date | string | null | undefined): string 
     hour: "numeric",
     minute: "2-digit",
   }).format(d);
+}
+
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+
+/** "5 minutes ago", "Yesterday", "14 days ago". Past a day it counts Malaysian calendar days. Pair with formatDateTime for the exact time. */
+export function formatRelative(value: Date | string, now: Date = new Date()): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  const ms = now.getTime() - d.getTime();
+  if (ms < 60_000) return "just now";
+  if (ms < 3_600_000) return plural(Math.floor(ms / 60_000), "minute");
+  if (ms < 86_400_000) return plural(Math.floor(ms / 3_600_000), "hour");
+  const days = daysBetween(mytStartOfDay(d), mytStartOfDay(now));
+  return days === 1 ? "Yesterday" : plural(days, "day");
+}
+
+/** The invoice's bank transfer instruction, from the firm's Settings. Null until an account number is saved. */
+export function bankTransferLine(org: { companyName: string; bankAccountName: string; bankName: string; bankAccount: string }): string | null {
+  if (!org.bankAccount.trim()) return null;
+  return `Bank transfer to ${org.bankAccountName.trim() || org.companyName}, ${[org.bankName.trim(), org.bankAccount.trim()].filter(Boolean).join(" ")}`;
 }

@@ -11,16 +11,20 @@ import { toInvoiceDto } from "../projects/core";
 import { ProjectModel } from "../projects/project.model";
 import { QuotationModel } from "../quotations/quotation.model";
 import { InvoiceModel } from "../billing/invoice.model";
+import { CreditNoteModel } from "../billing/credit-note.model";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
 import { RfqModel } from "../procurement/rfq.model";
 import { VendorModel } from "../vendors/vendor.model";
 import { QuotationPdf } from "./templates/QuotationPdf";
-import { InvoicePdf } from "./templates/InvoicePdf";
+import { CreditNotePdf, InvoicePdf } from "./templates/InvoicePdf";
 import { PoPdf } from "./templates/PoPdf";
 import { RfqBundlePdf, RfqPdf } from "./templates/RfqPdf";
+import { VoPdf } from "./templates/VoPdf";
+import { VariationOrderModel } from "../variations/variation-order.model";
+import { contractSstBps } from "../billing/billing.service";
 
-export type DocType = "quotation" | "invoice" | "po" | "rfq" | "rfq-bundle";
-export const DOC_TYPES: DocType[] = ["quotation", "invoice", "po", "rfq", "rfq-bundle"];
+export type DocType = "quotation" | "invoice" | "credit-note" | "po" | "rfq" | "rfq-bundle" | "vo";
+export const DOC_TYPES: DocType[] = ["quotation", "invoice", "credit-note", "po", "rfq", "rfq-bundle", "vo"];
 
 type Rendered = { buffer: Buffer; filename: string; projectId: Types.ObjectId };
 const P = <T,>(v: unknown) => plain<T>(v) as never;
@@ -42,7 +46,7 @@ export class DocumentsService {
         if (!q) throw notFound("Quotation");
         const lines = [...q.lineItems].sort((a, b) => a.seq - b.seq);
         const terms = [...q.terms].sort((a, b) => a.seq - b.seq);
-        const buffer = await renderToBuffer(<QuotationPdf company={company} quotation={P(q)} project={P(await project(q.projectId))} lineItems={P(lines)} terms={P(terms)} sstBps={company.sstBps} />);
+        const buffer = await renderToBuffer(<QuotationPdf company={company} quotation={P(q)} project={P(await project(q.projectId))} lineItems={P(lines)} terms={P(terms)} sstBps={q.sstBps} />);
         return { buffer, filename: `${q.code}.pdf`, projectId: q.projectId };
       }
       case "invoice": {
@@ -53,8 +57,23 @@ export class DocumentsService {
         // toInvoiceDto flattens einvoice into the eInvoiceUuid / eInvoiceUrl the template reads.
         const dto = toInvoiceDto(inv);
         const qr = dto.eInvoiceUrl ? await QRCode.toDataURL(dto.eInvoiceUrl, { margin: 0, width: 240 }) : null;
-        const buffer = await renderToBuffer(<InvoicePdf company={company} invoice={P(dto)} qr={qr} milestoneName={milestone?.name ?? ""} project={P(p)} sstBps={company.sstBps} />);
+        const buffer = await renderToBuffer(<InvoicePdf company={company} invoice={P(dto)} qr={qr} milestoneName={milestone?.name ?? ""} project={P(p)} sstBps={inv.sstBps} />);
         return { buffer, filename: `${inv.code}.pdf`, projectId: inv.projectId };
+      }
+      case "credit-note": {
+        const cn = await CreditNoteModel.findById(id).lean();
+        if (!cn) throw notFound("Credit note");
+        const [p, inv] = await Promise.all([project(cn.projectId), InvoiceModel.findById(cn.invoiceId).select("code invoiceDate").lean()]);
+        const buffer = await renderToBuffer(<CreditNotePdf company={company} creditNote={P(cn)} invoice={P(inv)} milestoneName={findSub(p.milestones, cn.milestoneId)?.name ?? ""} project={P(p)} />);
+        return { buffer, filename: `${cn.code}.pdf`, projectId: cn.projectId };
+      }
+      case "vo": {
+        const vo = await VariationOrderModel.findById(id).lean();
+        if (!vo) throw notFound("Variation order");
+        const [p, signed, sstBps] = await Promise.all([project(vo.projectId), QuotationModel.findOne({ projectId: vo.projectId, status: "ACCEPTED" }).select("code revision").lean(), contractSstBps(vo.projectId)]);
+        const contractRef = signed ? `${signed.code} Rev ${signed.revision}` : null;
+        const buffer = await renderToBuffer(<VoPdf company={company} vo={P(vo)} project={P(p)} contractRef={contractRef} sstBps={sstBps} />);
+        return { buffer, filename: `${vo.code}.pdf`, projectId: vo.projectId };
       }
       case "po": {
         const po = await PurchaseOrderModel.findById(id).lean();
@@ -69,7 +88,7 @@ export class DocumentsService {
         const rfqs = type === "rfq" ? await RfqModel.find({ _id: id }).lean() : await RfqModel.find({ projectId: id }).sort({ createdAt: 1 }).lean();
         if (rfqs.length === 0) throw notFound("RFQ");
         const p = await project(rfqs[0].projectId);
-        const awarded = new Set((await PurchaseOrderModel.find({ rfqId: { $in: rfqs.map((r) => r._id) } }).select("rfqId").lean()).map((x) => String(x.rfqId)));
+        const awarded = new Set((await PurchaseOrderModel.find({ rfqId: { $in: rfqs.map((r) => r._id) }, status: { $ne: "CANCELLED" } }).select("rfqId").lean()).map((x) => String(x.rfqId)));
         const vendors = new Map((await VendorModel.find({ _id: { $in: rfqs.flatMap((r) => r.quotes.map((q) => q.vendorId)) } }).lean()).map((v) => [String(v._id), v.name]));
         const page = (r: (typeof rfqs)[number], vendorName: string) => {
           const bomItem = findSub(p.bomItems, r.bomItemId)!;
@@ -91,10 +110,13 @@ export class DocumentsService {
     }
   }
 
-  /** The stored snapshot for sent quotations and invoices; a fresh render for everything else. */
+  /** The stored snapshot for sent quotations, invoices and credit notes; a fresh render for everything else. */
   async pdf(type: DocType, id: Types.ObjectId, opts: { vendorId?: string } = {}): Promise<Rendered> {
-    if (type === "quotation" || type === "invoice") {
-      const doc = type === "quotation" ? await QuotationModel.findById(id).select("code projectId status snapshot").lean() : await InvoiceModel.findById(id).select("code projectId snapshot").lean();
+    if (type === "quotation" || type === "invoice" || type === "credit-note") {
+      const doc =
+        type === "quotation" ? await QuotationModel.findById(id).select("code projectId status snapshot").lean()
+        : type === "invoice" ? await InvoiceModel.findById(id).select("code projectId snapshot").lean()
+        : await CreditNoteModel.findById(id).select("code projectId snapshot").lean();
       if (doc?.snapshot?.key && !(type === "quotation" && (doc as { status?: string }).status === "DRAFT")) {
         return { buffer: await getObject(doc.snapshot.key), filename: `${doc.code}.pdf`, projectId: doc.projectId };
       }

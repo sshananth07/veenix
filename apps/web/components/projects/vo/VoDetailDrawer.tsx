@@ -1,9 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarClock, ExternalLink, Paperclip, User, X } from "lucide-react";
-import { acceptVariationOrder, sendVariationOrderToClient } from "@/actions/variationOrders";
+import { CalendarClock, ExternalLink, FileText, Paperclip, Trash2, User, X } from "lucide-react";
+import { acceptVariationOrder, deleteVariationOrder, rejectVariationOrder, sendVariationOrderToClient, withdrawVariationOrder } from "@/actions/variationOrders";
+import type { ActionResult } from "@/lib/actionResult";
+import type { Permission } from "@veenix/shared";
 import { ActionButton } from "@/components/ActionButton";
+import { SendDocumentButtons } from "@/components/SendDocumentButtons";
+import { FormDialog } from "@/components/FormDialog";
+import { NewVoDialog } from "@/components/projects/vo/NewVoDialog";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Dialog, DialogClose, DialogTitle, DialogTrigger, DrawerContent } from "@/components/ui/dialog";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -21,10 +29,19 @@ export type VoDetail = {
   programmeImpact: string | null;
   attachmentPath: string | null;
   attachmentName: string | null;
-  bomItem: { workPackage: string } | null;
+  bomItem: { id: string; workPackage: string } | null;
+  cost: number | null;
+  price: number | null;
+  signedBy: string | null;
+  signedAt: Date | null;
+  closedAt: Date | null;
+  closedReason: string | null;
 };
 
-export function VoDetailDrawer({ vo, trigger }: { vo: VoDetail; trigger: React.ReactNode }) {
+/** What editing a draft needs from the project. */
+export type VoFormContext = Omit<React.ComponentProps<typeof NewVoDialog>, "vo" | "trigger"> & { clientName: string; clientEmail: string | null; clientPhone: string | null };
+
+export function VoDetailDrawer({ vo, form, trigger }: { vo: VoDetail; form: VoFormContext; trigger: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -35,7 +52,7 @@ export function VoDetailDrawer({ vo, trigger }: { vo: VoDetail; trigger: React.R
             <DialogTitle className="text-xl">{vo.title || vo.code}</DialogTitle>
             <p className="mt-1 text-sm text-muted-foreground">{vo.code}</p>
           </div>
-          <DialogClose className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+          <DialogClose className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring">
             <X className="h-5 w-5" />
             <span className="sr-only">Close</span>
           </DialogClose>
@@ -45,6 +62,14 @@ export function VoDetailDrawer({ vo, trigger }: { vo: VoDetail; trigger: React.R
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={vo.status} />
             <span className="text-2xl font-bold tabular-nums">{formatCurrency(vo.amount)}</span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="outline" size="icon" asChild aria-label="Download PDF" title="Download PDF">
+                <a href={`/api/documents/vo/${vo.id}`} target="_blank" rel="noreferrer">
+                  <FileText className="h-4 w-4" />
+                </a>
+              </Button>
+              <SendDocumentButtons type="vo" id={vo.id} defaultEmail={form.clientEmail} defaultPhone={form.clientPhone} />
+            </div>
           </div>
 
           <div>
@@ -72,6 +97,36 @@ export function VoDetailDrawer({ vo, trigger }: { vo: VoDetail; trigger: React.R
               </div>
               <div className="font-medium">{formatDate(vo.raisedAt)}</div>
             </div>
+            {vo.cost != null && (
+              <div>
+                <div className="text-xs text-muted-foreground">Cost to you</div>
+                <div className="font-medium tabular-nums">{formatCurrency(vo.cost)}</div>
+              </div>
+            )}
+            {vo.price != null && (
+              <div>
+                <div className="text-xs text-muted-foreground">Price before SST</div>
+                <div className="font-medium tabular-nums">{formatCurrency(vo.price)}</div>
+              </div>
+            )}
+            {vo.signedBy && (
+              <div>
+                <div className="text-xs text-muted-foreground">Signed by</div>
+                <div className="font-medium">
+                  {vo.signedBy}
+                  {vo.signedAt ? `, ${formatDate(vo.signedAt)}` : ""}
+                </div>
+              </div>
+            )}
+            {vo.closedAt && (
+              <div>
+                <div className="text-xs text-muted-foreground">{vo.status === "REJECTED" ? "Rejected" : "Withdrawn"}</div>
+                <div className="font-medium">
+                  {formatDate(vo.closedAt)}
+                  {vo.closedReason ? `: ${vo.closedReason}` : ""}
+                </div>
+              </div>
+            )}
             {vo.raisedBy && (
               <div>
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -98,19 +153,96 @@ export function VoDetailDrawer({ vo, trigger }: { vo: VoDetail; trigger: React.R
           )}
         </div>
 
-        <div className="flex justify-end gap-3 border-t bg-background px-6 py-4">
+        <div className="flex flex-wrap justify-end gap-3 border-t bg-background px-6 py-4">
+          {vo.status === "WITHDRAWN" && (
+            <FormDialog
+              perm="vo:write"
+              trigger={
+                <Button variant="outline" className="text-red-700 hover:bg-red-50 hover:text-red-800">
+                  <Trash2 className="h-4 w-4" />
+                  Delete
+                </Button>
+              }
+              title={`Delete ${vo.code}?`}
+              description={`It comes off the Variation Orders list for good. It was withdrawn, so the contract and invoices don't change. The audit log keeps a note that it existed.`}
+              submitLabel="Delete"
+              pendingLabel="Deleting..."
+              destructive
+              action={() => deleteVariationOrder(vo.id)}
+            />
+          )}
+          {(vo.status === "DRAFT" || vo.status === "CLIENT_REVIEW") && (
+            <ReasonDialog
+              title={`Withdraw ${vo.code}`}
+              description="It's marked withdrawn and adds nothing to the contract. You can delete it afterwards."
+              label="Why (optional)"
+              submitLabel="Withdraw"
+              trigger={<Button variant="outline">Withdraw</Button>}
+              perm="vo:write"
+              action={(fd) => withdrawVariationOrder(vo.id, fd)}
+            />
+          )}
           {vo.status === "DRAFT" && (
-            <ActionButton action={sendVariationOrderToClient.bind(null, vo.id)} pendingLabel="Sending...">
-              Send to client
-            </ActionButton>
+            <>
+              <NewVoDialog {...form} vo={vo} trigger={<Button variant="outline">Edit</Button>} />
+              <ActionButton perm="vo:record" action={sendVariationOrderToClient.bind(null, vo.id)} pendingLabel="Sending...">
+                Send to client
+              </ActionButton>
+            </>
           )}
           {vo.status === "CLIENT_REVIEW" && (
-            <ActionButton action={acceptVariationOrder.bind(null, vo.id)} pendingLabel="Recording...">
-              Client signed
-            </ActionButton>
+            <>
+              <ReasonDialog
+                title={`Client rejected ${vo.code}`}
+                description="It stays on record as rejected and adds nothing to the contract."
+                label="Their reason (optional)"
+                submitLabel="Record rejection"
+                trigger={<Button variant="outline">Client rejected</Button>}
+                perm="vo:record"
+                action={(fd) => rejectVariationOrder(vo.id, fd)}
+              />
+              <FormDialog
+                perm="vo:record"
+                trigger={<Button>Client signed</Button>}
+                title={`Client signed ${vo.code}`}
+                description={`Adds ${formatCurrency(vo.amount)} to the contract and a payment milestone for it.`}
+                submitLabel="Record signature"
+                action={(fd) => acceptVariationOrder(vo.id, fd)}
+              >
+                <Field label="Signed by" htmlFor="signedBy" required>
+                  <Input id="signedBy" name="signedBy" defaultValue={form.clientName} required />
+                </Field>
+              </FormDialog>
+            </>
           )}
         </div>
       </DrawerContent>
     </Dialog>
+  );
+}
+
+function ReasonDialog({
+  title,
+  description,
+  label,
+  submitLabel,
+  trigger,
+  perm,
+  action,
+}: {
+  title: string;
+  description: string;
+  label: string;
+  submitLabel: string;
+  trigger: React.ReactNode;
+  perm: Permission;
+  action: (fd: FormData) => Promise<ActionResult>;
+}) {
+  return (
+    <FormDialog trigger={trigger} title={title} description={description} submitLabel={submitLabel} destructive perm={perm} action={action}>
+      <Field label={label} htmlFor="reason">
+        <Input id="reason" name="reason" maxLength={500} />
+      </Field>
+    </FormDialog>
   );
 }

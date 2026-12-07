@@ -15,13 +15,14 @@ export class ApiError extends Error {
 
 type Init = { method?: string; body?: unknown };
 
-async function call(path: string, init: Init = {}) {
-  const { orgId } = await requireOrg();
+/** Platform routes (/platform/*) send no organization: the operator may belong to none. */
+async function call(path: string, init: Init = {}, platform = false) {
+  const orgId = platform ? null : (await requireOrg()).orgId;
   const res = await fetch(`${process.env.API_URL}/v1${path}`, {
     method: init.method ?? "GET",
     headers: {
       authorization: `Bearer ${await apiToken()}`,
-      "x-org-id": orgId,
+      ...(orgId ? { "x-org-id": orgId } : {}),
       ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -39,9 +40,9 @@ function onAuthError(e: unknown) {
 
 /** For server components: data or a Next.js 404/redirect. A role refusal shows /forbidden (production hides thrown messages). */
 
-export async function api<T>(path: string, init?: Init): Promise<T> {
+export async function api<T>(path: string, init?: Init, platform = false): Promise<T> {
   try {
-    return (await call(path, init)) as T;
+    return (await call(path, init, platform)) as T;
   } catch (e) {
     onAuthError(e);
     if (e instanceof ApiError && e.status === 404) notFound();
@@ -51,13 +52,21 @@ export async function api<T>(path: string, init?: Init): Promise<T> {
 }
 
 /** For server actions: the API's message becomes the dialog's error. */
-export async function apiAction(path: string, init: Init): Promise<ActionResult> {
+export async function apiAction(path: string, init: Init, platform = false): Promise<ActionResult> {
+  const r = await apiActionData(path, init, platform);
+  return r.ok ? ok() : r;
+}
+
+export const platformApi = <T>(path: string) => api<T>(`/platform${path}`, undefined, true);
+export const platformAction = (path: string, init: Init) => apiAction(`/platform${path}`, init, true);
+
+/** Like apiAction, with the response. Client components use it where a refusal must show in place, not redirect. */
+export async function apiActionData<T>(path: string, init: Init = {}, platform = false): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
-    await call(path, init);
-    return ok();
+    return { ok: true, data: (await call(path, init, platform)) as T };
   } catch (e) {
     onAuthError(e);
-    if (e instanceof ApiError && e.status < 500) return fail(e.message);
+    if (e instanceof ApiError && e.status < 500) return { ok: false, error: e.message };
     throw e;
   }
 }

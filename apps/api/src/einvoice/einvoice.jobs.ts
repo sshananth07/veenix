@@ -11,6 +11,7 @@ import { changed } from "../live/live";
 import { loadOrg } from "../orgs/org.model";
 import { ProjectModel } from "../projects/project.model";
 import { InvoiceModel } from "../billing/invoice.model";
+import { CreditNoteModel } from "../billing/credit-note.model";
 import { einvoiceSecrets, einvoiceSettings } from "./einvoice.settings";
 import { documentDetails, errorLines, getSubmission, statusIs, submit, token } from "./myinvois";
 import { buildInvoiceDocument, missingData } from "./ubl";
@@ -22,6 +23,10 @@ const POLL_MS = process.env.VITEST ? 0 : 4_000;
 const POLLS = 5;
 
 type InvoiceDoc = InstanceType<typeof InvoiceModel>;
+/** Which document a job is about: an invoice, or a credit note (both carry the same e-invoice fields). */
+type Ref = { invoiceId?: string; creditNoteId?: string };
+const refId = (r: Ref) => (r.creditNoteId ?? r.invoiceId)!;
+const loadDoc = async (r: Ref) => (r.creditNoteId ? await CreditNoteModel.findById(r.creditNoteId) : await InvoiceModel.findById(r.invoiceId)) as InvoiceDoc | null;
 
 async function record(invoice: InvoiceDoc, einvoice: object) {
   invoice.set("einvoice", { ...invoice.toObject().einvoice, ...einvoice });
@@ -29,18 +34,26 @@ async function record(invoice: InvoiceDoc, einvoice: object) {
   changed({ kind: "project", projectId: String(invoice.projectId) });
 }
 
-registerJob<{ invoiceId: string }>("einvoice.submit", async ({ invoiceId }) => {
+registerJob<Ref>("einvoice.submit", async (ref) => {
   const settings = await einvoiceSettings();
   if (!settings?.enabled) return;
+  const id = refId(ref);
   // Two runs of this job must never both reach LHDN (each signature differs, so LHDN wouldn't see a duplicate).
-  if (!(await redis.set(`myinvois:submit:${invoiceId}`, "1", "EX", 120, "NX"))) return;
+  if (!(await redis.set(`myinvois:submit:${id}`, "1", "EX", 120, "NX"))) return;
   try {
-    const invoice = await InvoiceModel.findById(invoiceId);
+    const invoice = await loadDoc(ref);
     if (invoice?.einvoice.status !== "NOT_SUBMITTED") return; // sent already (jobs can run twice)
-    const [org, project] = await Promise.all([loadOrg(), ProjectModel.findById(invoice.projectId).lean()]);
+    if (invoice.status === "VOID") return; // voided before this job ran: nothing to send
+    const [org, project, original] = await Promise.all([
+      loadOrg(),
+      ProjectModel.findById(invoice.projectId).lean(),
+      ref.creditNoteId ? InvoiceModel.findById((invoice as unknown as { invoiceId: Types.ObjectId }).invoiceId).select("code einvoice").lean() : null,
+    ]);
     if (!project) throw notFound("Project");
+    const credits = original?.einvoice.uuid ? { code: original.code, uuid: original.einvoice.uuid } : null;
+    if (ref.creditNoteId && !credits) return record(invoice, { status: "INVALID", errors: ["The invoice this credit note reverses has no LHDN UUID"] });
     // A minute back so clock drift never makes LHDN see the issue time as in the future.
-    const input = { invoice, org, settings, project, milestoneName: findSub(project.milestones, invoice.milestoneId)?.name ?? "", issuedAt: new Date(Date.now() - 60_000) };
+    const input = { invoice, org, settings, project, milestoneName: findSub(project.milestones, invoice.milestoneId)?.name ?? "", issuedAt: new Date(Date.now() - 60_000), credits };
     const problems = missingData(input);
     if (problems.length > 0) return record(invoice, { status: "INVALID", errors: problems });
 
@@ -53,16 +66,16 @@ registerJob<{ invoiceId: string }>("einvoice.submit", async ({ invoiceId }) => {
     await tx(async () => {
       invoice.set("einvoice", { status: "SUBMITTED", environment: settings.environment, submissionUid: result.submissionUid, uuid: result.uuid, longId: null, validatedAt: null, errors: null });
       await invoice.save();
-      await enqueue("einvoice.poll", { invoiceId });
+      await enqueue("einvoice.poll", ref);
       afterCommit(() => changed({ kind: "project", projectId: String(invoice.projectId) }));
     });
   } finally {
-    await redis.del(`myinvois:submit:${invoiceId}`);
+    await redis.del(`myinvois:submit:${id}`);
   }
 });
 
-registerJob<{ invoiceId: string }>("einvoice.poll", async ({ invoiceId }) => {
-  const invoice = await InvoiceModel.findById(invoiceId);
+registerJob<Ref>("einvoice.poll", async (ref) => {
+  const invoice = await loadDoc(ref);
   const settings = await einvoiceSettings();
   if (!settings || invoice?.einvoice.status !== "SUBMITTED" || !invoice.einvoice.submissionUid) return;
   // Poll the environment it was submitted to, even if the settings have since moved to production.
@@ -83,7 +96,7 @@ registerJob<{ invoiceId: string }>("einvoice.poll", async ({ invoiceId }) => {
       // The stored PDF predates validation; re-render it so the copy clients get carries LHDN's QR code.
       invoice.set("snapshot", null);
       await invoice.save();
-      await enqueue("document.snapshot", { type: "invoice", id: invoiceId });
+      await enqueue("document.snapshot", { type: ref.creditNoteId ? "credit-note" : "invoice", id: refId(ref) });
       afterCommit(() => changed({ kind: "project", projectId: String(invoice.projectId) }));
     });
     return;
@@ -99,17 +112,19 @@ export async function requestSubmission(invoiceId: Types.ObjectId) {
   if (settings?.enabled) await enqueue("einvoice.submit", { invoiceId: String(invoiceId) });
 }
 
-/** Sends an invoice (again) after staff fix what LHDN rejected, or one generated before e-invoicing was on. */
-export async function resubmitEinvoice(invoiceId: Types.ObjectId) {
+/** Sends an invoice or credit note (again) after staff fix what LHDN rejected, or one made before e-invoicing was on. */
+export async function resubmitEinvoice(id: Types.ObjectId, kind: "invoice" | "credit_note" = "invoice") {
   if (!(await einvoiceSettings())?.enabled) throw rule("Turn on e-invoicing in Settings first");
+  const ref: Ref = kind === "invoice" ? { invoiceId: String(id) } : { creditNoteId: String(id) };
   await tx(async () => {
-    const invoice = await InvoiceModel.findById(invoiceId);
-    if (!invoice) throw notFound("Invoice");
-    if (!["INVALID", "NOT_SUBMITTED"].includes(invoice.einvoice.status)) throw rule("This invoice is already with LHDN");
+    const invoice = await loadDoc(ref);
+    if (!invoice) throw notFound(kind === "invoice" ? "Invoice" : "Credit note");
+    if (invoice.status === "VOID") throw rule("This invoice is void, so it isn't sent to LHDN");
+    if (!["INVALID", "NOT_SUBMITTED"].includes(invoice.einvoice.status)) throw rule(`This ${kind === "invoice" ? "invoice" : "credit note"} is already with LHDN`);
     invoice.set("einvoice", { status: "NOT_SUBMITTED" });
     await invoice.save();
-    await audit("invoice.einvoice_requested", "invoice", invoice._id, {}, invoice.projectId);
-    await enqueue("einvoice.submit", { invoiceId: String(invoiceId) });
+    await audit(`${kind}.einvoice_requested`, kind, invoice._id, {}, invoice.projectId);
+    await enqueue("einvoice.submit", ref);
     afterCommit(() => changed({ kind: "project", projectId: String(invoice.projectId) }));
   });
 }

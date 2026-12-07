@@ -63,3 +63,29 @@ export const bomItemInput = z.strictObject({
   materials: z.array(materialInput).max(100).default([]),
 });
 export type BomItemInput = z.infer<typeof bomItemInput>;
+
+/** Mark handed over: the date the client took the keys (not in the future) and the defects period it starts. */
+export const handoverInput = z.strictObject({
+  handoverAt: z.coerce.date({ error: "Enter the handover date" }),
+  defectsMonths: z.int({ error: "Enter the defects period in months" }).min(0, "Enter the defects period in months").max(60, "The defects period can be up to 60 months"),
+});
+export const milestoneRetentionInput = z.strictObject({ retention: z.boolean() });
+
+/** A project started without a lead (a walk-in, a referral, a repeat client): it begins at Site visit. */
+export const newProjectInput = z
+  .strictObject({
+    projectName: z.string().trim().min(1, "Project name is required").max(200),
+    clientName: z.string().trim().min(1, "Client name is required").max(200),
+    clientPhone: z.string().trim().min(1, "Phone / WhatsApp is required").max(40),
+    clientEmail: z.email({ error: "Enter a valid email" }).nullable().default(null),
+    ...requiredAddress,
+    propertyType: optText(),
+    projectOwner: optText(120),
+    targetStart: dateOrNull,
+    targetHandover: dateOrNull,
+  })
+  .refine((d) => !d.targetStart || !d.targetHandover || d.targetHandover >= d.targetStart, {
+    error: "Target handover must be after the target start",
+    path: ["targetHandover"],
+  });
+export type NewProjectInput = z.infer<typeof newProjectInput>;

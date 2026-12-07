@@ -10,3 +10,9 @@ onlyBuiltDependencies:
   - esbuild
   - "@swc/core"
   - sharp
+# Security floors for packages pinned below a fix by their parents (pnpm audit, 2026-12-01).
+overrides:
+  multer: ^2.5.0 # @nestjs/platform-express pins 2.4.0
+  zod@<4.6.6: ^4.6.7 # @vercel/cli-config ships 4.1.11
+  vitest: ^4.1.12 # better-auth's optional peer would otherwise pull 3.x with tinypool 1.x
+  glob@>=13 <13.0.7: ^13.0.7 # @nestjs/cli (build tool only)

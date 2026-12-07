@@ -14,12 +14,14 @@ const FOREIGN_BUYER_TIN = "EI00000000020";
 type Address = { addressLine1?: string | null; addressLine2?: string | null; addressLine3?: string | null; postcode?: string | null; city?: string | null; state?: string | null };
 type Project = Address & { name: string; clientName: string; clientPhone?: string | null; clientEmail?: string | null; clientTin?: string | null; clientIdType?: string | null; clientIdNo?: string | null };
 export type InvoiceDocInput = {
-  invoice: { code: string; amount: number; sstAmount: number };
-  org: { companyName: string; sstBps: number };
+  invoice: { code: string; amount: number; sstAmount: number; sstBps: number };
+  org: { companyName: string };
   settings: EinvoiceSettings;
   project: Project;
   milestoneName: string;
   issuedAt: Date;
+  /** Set for a credit note: the invoice it reverses, as LHDN validated it. */
+  credits?: { code: string; uuid: string } | null;
 };
 
 /** Problems LHDN would reject, worded for staff. Checked before anything is sent. */
@@ -49,7 +51,7 @@ function postalAddress(a: Address) {
 }
 
 export function buildInvoiceDocument(input: InvoiceDocInput) {
-  const { invoice, org, settings: s, project: p, milestoneName, issuedAt } = input;
+  const { invoice, org, settings: s, project: p, milestoneName, issuedAt, credits } = input;
   const iso = issuedAt.toISOString();
   const sst = invoice.sstAmount > 0 && !!s.sstNo;
   const taxCategory = [{ ID: v(sst ? "02" : "06"), TaxScheme: [{ ID: v("OTH", { schemeID: "UN/ECE 5153", schemeAgencyID: "6" }) }] }];
@@ -64,9 +66,10 @@ export function buildInvoiceDocument(input: InvoiceDocInput) {
       ID: v(invoice.code),
       IssueDate: v(iso.slice(0, 10)),
       IssueTime: v(`${iso.slice(11, 19)}Z`),
-      InvoiceTypeCode: v("01", { listVersionID: "1.1" }),
+      InvoiceTypeCode: v(credits ? "02" : "01", { listVersionID: "1.1" }), // 02: credit note
       DocumentCurrencyCode: v("MYR"),
       TaxCurrencyCode: v("MYR"),
+      ...(credits ? { BillingReference: [{ InvoiceDocumentReference: [{ ID: v(credits.code), UUID: v(credits.uuid) }] }] } : {}),
       AccountingSupplierParty: [{
         Party: [{
           IndustryClassificationCode: v(s.msicCode, { name: s.businessActivity }),
@@ -97,7 +100,7 @@ export function buildInvoiceDocument(input: InvoiceDocInput) {
         LineExtensionAmount: rm(invoice.amount),
         TaxTotal: [{
           TaxAmount: rm(tax),
-          TaxSubtotal: [{ TaxableAmount: rm(invoice.amount), TaxAmount: rm(tax), Percent: v(sst ? org.sstBps / 100 : 0), TaxCategory: taxCategory }],
+          TaxSubtotal: [{ TaxableAmount: rm(invoice.amount), TaxAmount: rm(tax), Percent: v(sst ? invoice.sstBps / 100 : 0), TaxCategory: taxCategory }],
         }],
         Item: [{
           CommodityClassification: [{ ItemClassificationCode: v("022", { listID: "CLASS" }) }],

@@ -16,6 +16,14 @@ This folder holds the design and the step-by-step build guide for moving Veenix 
 | [plan/09-data-migration.md](plan/09-data-migration.md) | Copying everything in `dev.db` and `uploads/` into Mongo and storage |
 | [plan/10-lhdn-myinvois.md](plan/10-lhdn-myinvois.md) | Real e-invoice submission to LHDN (pre-production first) |
 | [plan/11-deployment.md](plan/11-deployment.md) | **Later.** Vercel, Atlas, Upstash, R2 and email provider setup. Don't run it yet |
+| [copilot-spec.md](copilot-spec.md) | **What** the AI Copilot is and why: WhatsApp and in-app assistant, tools, approvals, 3D room concepts |
+| [plan/12-copilot-core.md](plan/12-copilot-core.md) | Job lanes, running as a member, site updates and tasks, tool registry, `query_records`, turn loop, approvals, undo and the action catalogue, in-app chat |
+| [plan/13-copilot-procurement-and-budget.md](plan/13-copilot-procurement-and-budget.md) | Vendor quotes, budget lines, quote acceptance and vendor payment tools; financial questions and procurement catalogue; the assistant evaluation |
+| [plan/14-copilot-whatsapp.md](plan/14-copilot-whatsapp.md) | Phone linking, webhook, sending, voice notes and buttons |
+| [plan/15-copilot-proactive.md](plan/15-copilot-proactive.md) | Morning summary, task reminders, audio retention |
+| [plan/16-copilot-room-concepts.md](plan/16-copilot-room-concepts.md) | Room concepts: restyled photo and a hand-built 3D room (no paid 3D vendor), WhatsApp delivery, chat card and full-screen viewer |
+| [plan/17-copilot-room-3d.md](plan/17-copilot-room-3d.md) | Realistic 3D: split style and layout, every photo, image costs in the cap, on-demand presentation render, room v2 (finishes, ceilings, built-ins), dollhouse renderer; furniture library test gates Phase 2 |
+| [plan/18-copilot-room-3d-fidelity.md](plan/18-copilot-room-3d-fidelity.md) | 3D that matches the render: contents laid out from the render (photo shell wins, edits kept, Match render / Undo match), studio and cove lighting, slat and fabric surfaces with depth, wall panels and nibs, furniture sets, CC0 glTF props |
 
 ## How to use the plan
 
@@ -115,3 +123,59 @@ Concretely:
 ### 11 Deployment (later, don't start yet)
 - [ ] 11.1 Provision the services
 - [ ] 11.2 Vercel projects and environment variables
+
+### 12 Copilot core and in-app chat
+- [ ] 12.1 Before building: Meta's terms and the speech spike (owner)
+- [x] 12.2 Job lanes and per-type retries (with tests)
+- [x] 12.3 Running as a member, permissions, personal live events (with tests)
+- [x] 12.4 Site updates and tasks (with tests)
+- [x] 12.5 Tool registry (with tests)
+- [x] 12.5b `query_records` (with tests)
+- [x] 12.6 Turn loop (with tests); live check waits for `OPENAI_API_KEY`
+- [x] 12.7 Approval and undo (with tests)
+- [x] 12.8 In-app chat
+- [x] 12.9 Updates tab and tasks screen
+
+### 13 Copilot procurement and budget
+- [x] 13.1 Record a vendor quote (with tests)
+- [x] 13.2 Propose budget lines (with tests)
+- [x] 13.3 Propose quote acceptance and vendor payment (with tests)
+- [x] 13.3b Financial questions and procurement catalogue (with tests)
+- [x] 13.4 Assistant evaluation; the paid run waits for `OPENAI_API_KEY`
+
+### 14 Copilot on WhatsApp
+- [x] 14.1 Phone linking (with tests)
+- [x] 14.2 Webhook (with tests)
+- [x] 14.3 Sending (with tests)
+- [x] 14.4 Inbound job, voice and buttons (with tests); live check waits for the owner's test number
+
+### 15 Copilot proactive messages
+- [x] 15.1 Morning summary (with tests)
+- [x] 15.2 Task reminders (with tests)
+
+### 16 Copilot room concepts
+- [x] 16.1 Concepts and generation jobs (with tests)
+- [x] 16.2 WhatsApp delivery (with tests)
+- [x] 16.3 Chat card and the concept page
+- [x] 16.4 The 3D room (viewer and editor)
+- [ ] 16.5 Owner check on real photos (needs OPENAI_API_KEY); replaced by 17.7
+
+### 17 Copilot room concepts, realistic 3D
+- [x] 17.1 Split style and layout, every photo, describe the restyled photo (with tests)
+- [x] 17.2 Image costs against the daily cap (with tests)
+- [x] 17.3 On-demand presentation render (with tests)
+- [x] 17.4 Room v2: finishes, ceilings, built-ins, wall placement (with tests)
+- [x] 17.5 The renderer: thick walls, cut-away, materials, ceilings, built-ins
+- [x] 17.6 The editor for v2
+- [ ] 17.7 Owner check on real photos (needs OPENAI_API_KEY); replaced by 18.8
+- [ ] 17.8 Furniture library coverage test (gates the furniture library, plan 19)
+
+### 18 Copilot room concepts, 3D that matches the render
+- [x] 18.1 Room schema: sets, built-in colour, panels, nibs, contents (with tests)
+- [x] 18.2 Lay out the 3D room from the render (with tests)
+- [x] 18.3 Lighting: coves in the overview, area lights, Studio
+- [x] 18.4 Slats and fabric with depth, wall panels, nibs
+- [x] 18.5 Sets and wall shelves
+- [x] 18.6 The editor and Match render
+- [x] 18.7 glTF props
+- [ ] 18.8 Owner check on real photos (needs OPENAI_API_KEY)

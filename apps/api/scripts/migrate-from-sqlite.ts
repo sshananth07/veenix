@@ -193,7 +193,7 @@ async function main() {
     const terms = all("QuotationTerm");
     const events = all("QuotationEvent");
     await QuotationModel.create(all("Quotation").map((q) => ({
-      _id: idOf(q.id), code: q.code, revision: q.revision, projectId: idOf(q.projectId), status: q.status, sentAt: toDate(q.sentAt), viewedAt: toDate(q.viewedAt),
+      _id: idOf(q.id), code: q.code, revision: q.revision, projectId: idOf(q.projectId), status: q.status, sstBps: 800, sentAt: toDate(q.sentAt), viewedAt: toDate(q.viewedAt),
       acceptedAt: toDate(q.acceptedAt), signedBy: q.signedBy, createdAt: toDate(q.createdAt), updatedAt: toDate(q.createdAt),
       lineItems: lines.filter((l) => l.quotationId === q.id).map((l) => ({ _id: idOf(l.id), bomItemId: idOf(l.bomItemId), workItemName: l.workItemName, workPackage: l.workPackage, qty: l.qty, unit: l.unit, bomCost: sen(l.bomCost)!, markupPct: l.markupPct, clientPrice: sen(l.clientPrice)!, seq: l.seq })),
       terms: terms.filter((t) => t.quotationId === q.id).map((t) => ({ _id: idOf(t.id), seq: t.seq, name: t.name, trigger: t.trigger, pct: t.pct })),
@@ -210,7 +210,7 @@ async function main() {
 
     await InvoiceModel.create(invoices.map((i) => ({
       _id: idOf(i.id), code: i.code, projectId: idOf(milestones.find((m) => m.id === i.milestoneId)?.projectId), milestoneId: idOf(i.milestoneId),
-      invoiceDate: toDate(i.invoiceDate), dueDate: toDate(i.dueDate), amount: sen(i.amount)!, sstAmount: sen(i.sstAmount)!, status: i.status,
+      invoiceDate: toDate(i.invoiceDate), dueDate: toDate(i.dueDate), amount: sen(i.amount)!, sstAmount: sen(i.sstAmount)!, sstBps: 800, status: i.status,
       einvoice: { status: "NOT_SUBMITTED" },
     })));
 

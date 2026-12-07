@@ -1,20 +1,29 @@
 import { CanActivate, ExecutionContext, Injectable, Logger } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import mongoose, { Types } from "mongoose";
+import { Types } from "mongoose";
 import type { Request } from "express";
-import { can, isProjectScoped, type Permission, type Role } from "@veenix/shared";
-import { IS_PUBLIC, NO_ORG, PERMISSIONS, RATE_LIMIT } from "../common/decorators";
-import { AppError, forbidden, unauthenticated } from "../common/errors";
-import { setCtx, setUser } from "../common/context";
-import { rateLimit } from "../common/rate-limit";
+import { can, type Permission, type Role } from "@veenix/shared";
+import { IS_PUBLIC, NO_ORG, PERMISSIONS, PLATFORM, RATE_LIMIT } from "../common/decorators";
+import { AppError, forbidden, orgInactive, readOnly, unauthenticated } from "../common/errors";
+import { setCtx, setUser, type CurrentUser, type RequestContext } from "../common/context";
+import { redis } from "../common/redis";
+import { userRateLimit } from "../common/rate-limit";
 import { verifyIdentity } from "./identity";
 import { userFor } from "../users/users";
-import { MembershipModel } from "../orgs/membership.model";
+import { PlatformAuditModel } from "../platform/platform-audit.model";
+import { memberCtx } from "./member-ctx";
+import { viewAsKey } from "./view-as";
 
-/** Project ids where this user is an assignee. The raw driver is used because no tenant context exists yet. */
-export async function assignedProjectIds(orgId: Types.ObjectId, userId: Types.ObjectId): Promise<Types.ObjectId[]> {
-  const ids = await mongoose.connection.collection("projects").distinct("_id", { orgId, "assignees.userId": userId });
-  return ids as Types.ObjectId[];
+const READ_METHODS = new Set(["GET", "HEAD"]);
+
+/**
+ * The read-only owner context for a superadmin's live view-as session on this firm, or null. Only reached when the
+ * user isn't a member: an active membership always wins.
+ */
+async function viewAsCtx(user: CurrentUser, orgId: Types.ObjectId): Promise<RequestContext | null> {
+  if (user.platformRole !== "superadmin") return null;
+  if ((await redis.get(viewAsKey(user.id))) !== String(orgId)) return null;
+  return { userId: user.id, orgId, role: "owner", projectScope: "all", inTx: false, afterCommit: [], readOnly: true };
 }
 
 @Injectable()
@@ -31,7 +40,15 @@ export class AccessGuard implements CanActivate {
     if (!header.startsWith("Bearer ")) throw unauthenticated();
     const user = await userFor(await verifyIdentity(header.slice(7)));
     setUser(user);
-    await rateLimit(`u:${user.id}`, meta<number>(RATE_LIMIT) ?? 600);
+    await userRateLimit(user.id, `${context.getClass().name}.${context.getHandler().name}`, meta<number>(RATE_LIMIT));
+
+    if (meta<boolean>(PLATFORM)) {
+      if (user.platformRole !== "superadmin") throw forbidden("Platform administrators only");
+      const target = req.params?.orgId ?? (req.body as { orgId?: unknown } | undefined)?.orgId;
+      const orgId = typeof target === "string" && /^[a-f\d]{24}$/i.test(target) ? new Types.ObjectId(target) : null;
+      await PlatformAuditModel.create({ actorId: user.id, method: req.method, path: req.originalUrl.split("?")[0], orgId });
+      return true;
+    }
 
     if (meta<boolean>(NO_ORG)) return true;
 
@@ -44,19 +61,14 @@ export class AccessGuard implements CanActivate {
     const orgHeader = req.header("x-org-id") ?? "";
     if (!/^[a-f\d]{24}$/i.test(orgHeader)) throw forbidden("Choose an organization first");
     const orgId = new Types.ObjectId(orgHeader);
-    const membership = await MembershipModel.findOne({ orgId, userId: user.id, status: "active" }).lean();
-    if (!membership) throw forbidden("You are not a member of this organization");
-    const role = membership.role as Role;
-    for (const p of required) if (!can(role, p)) throw forbidden();
-
-    setCtx({
-      userId: user.id,
-      orgId,
-      role,
-      projectScope: isProjectScoped(role) ? await assignedProjectIds(orgId, user.id) : "all",
-      inTx: false,
-      afterCommit: [],
-    });
+    const member = await memberCtx(orgId, user.id);
+    const c = member === "not_a_member" ? await viewAsCtx(user, orgId) : member;
+    if (!c) throw forbidden("You are not a member of this organization");
+    if (c === "org_inactive") throw orgInactive();
+    // Live refresh needs its ticket (a POST that writes nothing); every other non-read is refused.
+    if (c.readOnly && !READ_METHODS.has(req.method) && !(req.method === "POST" && req.path.endsWith("/live/ticket"))) throw readOnly();
+    for (const p of required) if (!can(c.role as Role, p)) throw forbidden();
+    setCtx(c);
     return true;
   }
 }

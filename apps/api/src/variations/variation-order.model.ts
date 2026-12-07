@@ -1,6 +1,6 @@
 import { Schema, model } from "mongoose";
 import { VO_STATUSES } from "@veenix/shared";
-import { orgIdField, sen, tenantPlugin, text } from "../common/fields";
+import { orgIdField, sen, senOrNull, tenantPlugin, text } from "../common/fields";
 
 const voSchema = new Schema(
   {
@@ -11,7 +11,13 @@ const voSchema = new Schema(
     description: { type: String, required: true },
     reason: text(),
     raisedBy: text(),
-    amount: sen(),
+    amount: sen(), // SST included: price plus SST at the contract's rate
+    cost: senOrNull(), // what it costs the firm; null on VOs from before cost was captured
+    price: senOrNull(), // to the client, before SST
+    signedBy: text(),
+    signedAt: { type: Date, default: null },
+    closedAt: { type: Date, default: null }, // rejected or withdrawn
+    closedReason: text(),
     status: { type: String, enum: VO_STATUSES, default: "DRAFT" },
     raisedAt: { type: Date, default: () => new Date() },
     bomItemId: { type: Schema.Types.ObjectId, default: null },

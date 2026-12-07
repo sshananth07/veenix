@@ -1,24 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { basename, extname } from "node:path";
 import {
-  CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand,
-  PutBucketCorsCommand, PutObjectCommand, S3Client,
+  CopyObjectCommand, CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand,
+  ListObjectsV2Command, PutBucketCorsCommand, PutObjectCommand, S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { CONTENT_TYPES, MAX_UPLOAD_BYTES, UPLOAD_RULES, type PresignInput, type UploadPurpose } from "@veenix/shared";
 import { env } from "../config/env";
 import { ctx } from "../common/context";
 import { rule } from "../common/errors";
+import { redis } from "../common/redis";
 
 const s3 = new S3Client({
   endpoint: env.S3_ENDPOINT,
   region: env.S3_REGION,
   forcePathStyle: env.S3_FORCE_PATH_STYLE,
   credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
+  // Otherwise presigned PUTs carry a CRC32 of the empty body and the real upload gets a 400.
+  requestChecksumCalculation: "WHEN_REQUIRED",
+  responseChecksumValidation: "WHEN_REQUIRED",
 });
 const Bucket = env.S3_BUCKET;
 
-export function newKey(purpose: UploadPurpose | "documents", ext: string) {
+export function newKey(purpose: UploadPurpose | "documents" | "assistant" | "concepts", ext: string) {
   return `orgs/${ctx().orgId}/${purpose}/${randomUUID()}${ext}`;
 }
 
@@ -29,7 +33,16 @@ export async function presignUpload(input: PresignInput) {
   const contentType = CONTENT_TYPES[ext];
   // Content type and length are signed: the browser must PUT exactly this file.
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType, ContentLength: input.size }), { expiresIn: 300 });
+  await rememberUpload(key);
   return { key, url, contentType };
+}
+
+const uploaderKey = (key: string) => `upload:${key}`;
+const UPLOAD_CLAIM_S = 86_400; // a form can stay open a long while between choosing the file and saving
+
+/** Records that the current member asked for this upload; only they may claim it. */
+export async function rememberUpload(key: string) {
+  await redis.set(uploaderKey(key), String(ctx().userId), "EX", UPLOAD_CLAIM_S);
 }
 
 const startsWith = (b: Buffer, bytes: number[]) => bytes.every((v, i) => b[i] === v);
@@ -48,18 +61,27 @@ const MAGIC: Record<string, (b: Buffer) => boolean> = {
   ".xls": ole,
 };
 
+/** Whether the bytes really are the file type the extension names. */
+export const isRealFile = (ext: string, bytes: Buffer) => MAGIC[ext]?.(bytes) ?? false;
+
 async function readStart(key: string): Promise<Buffer> {
   const r = await s3.send(new GetObjectCommand({ Bucket, Key: key, Range: "bytes=0-15" }));
   return Buffer.from(await r.Body!.transformToByteArray());
 }
 
-/** Accepts a file the browser uploaded, after checking it really belongs here and really is what its name says. */
-export async function claim(ref: { key: string; name: string }, purpose: UploadPurpose) {
+/**
+ * Accepts a file the browser uploaded, after checking it really belongs here and really is what its name says.
+ * The key must be one this member uploaded: stored keys are visible in DTOs, and attaching another record's key
+ * would let a member read it later, or delete it along with whatever they attached it to.
+ * `reuse` is only for keys the server already holds for this member, such as photos sent earlier in their chat.
+ */
+export async function claim(ref: { key: string; name: string }, purpose: UploadPurpose, opts: { reuse?: boolean } = {}) {
   const ext = extname(ref.key).toLowerCase();
   const prefix = `orgs/${ctx().orgId}/${purpose}/`;
   if (!ref.key.startsWith(prefix) || !/^[0-9a-f-]{36}$/.test(basename(ref.key, ext)) || !UPLOAD_RULES[purpose].exts.includes(ext)) {
     throw rule(UPLOAD_RULES[purpose].label);
   }
+  if (!opts.reuse && (await redis.get(uploaderKey(ref.key))) !== String(ctx().userId)) throw rule("The upload didn't finish. Try again.");
   const head = await s3.send(new HeadObjectCommand({ Bucket, Key: ref.key })).catch(() => null);
   if (!head) throw rule("The upload didn't finish. Try again.");
   const size = head.ContentLength ?? 0;
@@ -77,8 +99,8 @@ export async function claim(ref: { key: string; name: string }, purpose: UploadP
 const disposition = (filename: string, inline: boolean) =>
   `${inline ? "inline" : "attachment"}; filename="${filename.replace(/[^\w.\- ]+/g, "_")}"`;
 
-export function downloadUrl(key: string, filename: string, inline = true) {
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition: disposition(filename, inline) }), { expiresIn: 300 });
+export function downloadUrl(key: string, filename: string, inline = true, expiresIn = 300) {
+  return getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition: disposition(filename, inline) }), { expiresIn });
 }
 
 /** A 7-day link for sending a document over WhatsApp. */
@@ -95,8 +117,41 @@ export async function getObject(key: string): Promise<Buffer> {
   return Buffer.from(await r.Body!.transformToByteArray());
 }
 
+/** Throws on failure; deleting a key that's already gone succeeds. */
+export async function deleteObject(key: string) {
+  await s3.send(new DeleteObjectCommand({ Bucket, Key: key }));
+}
+
+/** Best effort: a failure is ignored. */
 export async function removeObject(key: string) {
-  await s3.send(new DeleteObjectCommand({ Bucket, Key: key })).catch(() => undefined);
+  await deleteObject(key).catch(() => undefined);
+}
+
+/** Every key under a prefix, following continuation tokens. */
+export async function listKeys(prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }));
+    keys.push(...(page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return keys;
+}
+
+export async function copyObject(from: string, to: string) {
+  await s3.send(new CopyObjectCommand({ Bucket, CopySource: encodeURI(`${Bucket}/${from}`), Key: to }));
+}
+
+// ponytail: one DELETE per object, which every S3-compatible store accepts (DeleteObjects needs checksums some don't);
+// fine for a firm's few thousand files. Batch it if a purge gets slow.
+export async function deletePrefix(prefix: string) {
+  for (const key of await listKeys(prefix)) await deleteObject(key);
+}
+
+/** Throws when the bucket can't be reached; for the health check. */
+export async function storageReady() {
+  await s3.send(new HeadBucketCommand({ Bucket }));
 }
 
 /** Local and first-deploy setup: create the bucket and let the web origin PUT and GET directly. */

@@ -53,3 +53,17 @@ export function hasStructuredAddress(a: AddressParts) {
 }
 
 export const isPostcode = (v: string) => /^\d{5}$/.test(v);
+// ponytail: first-two-digit ranges; a few border towns differ (e.g. some 68xxx are Kuala Lumpur). It only suggests a state the person can change.
+const POSTCODE_STATES: [number, number, (typeof MY_STATES)[number]][] = [
+  [1, 2, "Perlis"], [5, 9, "Kedah"], [10, 14, "Pulau Pinang"], [15, 18, "Kelantan"], [20, 24, "Terengganu"],
+  [25, 28, "Pahang"], [30, 36, "Perak"], [39, 39, "Pahang"], [40, 48, "Selangor"], [49, 49, "Pahang"],
+  [50, 60, "W.P. Kuala Lumpur"], [62, 62, "W.P. Putrajaya"], [63, 68, "Selangor"], [69, 69, "Pahang"],
+  [70, 73, "Negeri Sembilan"], [75, 78, "Melaka"], [79, 86, "Johor"], [87, 87, "W.P. Labuan"], [88, 91, "Sabah"], [93, 98, "Sarawak"],
+];
+
+/** The state a Malaysian postcode usually belongs to, or null when it isn't a full postcode or the range is unknown. */
+export function stateFromPostcode(postcode: string): (typeof MY_STATES)[number] | null {
+  if (!/^\d{5}$/.test(postcode.trim())) return null;
+  const prefix = Number(postcode.trim().slice(0, 2));
+  return POSTCODE_STATES.find(([lo, hi]) => prefix >= lo && prefix <= hi)?.[2] ?? null;
+}

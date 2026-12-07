@@ -49,3 +49,8 @@ export const vendorPaymentInput = z.strictObject({
 });
 
 export { sumIs100 };
+
+/** Withdrawing an award so the package can go to another vendor. */
+export const cancelAwardInput = z.strictObject({
+  reason: z.string({ error: "Say why the award is being cancelled" }).trim().min(1, "Say why the award is being cancelled").max(300),
+});

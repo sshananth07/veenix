@@ -17,30 +17,17 @@ import {
 import type { DashboardDto } from "@veenix/shared";
 import { api } from "@/lib/api";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { AttentionList } from "@/components/home/AttentionList";
 import type { Priority } from "@/lib/attention";
 import { LEAD_STATUS_LABEL, LEAD_STATUSES, type LeadStatus } from "@/lib/types";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
+const HOME_ROWS = 8;
 
-type Row = {
-  key: string;
-  priority: Priority;
-  name: string;
-  sub: string;
-  place: string | null;
-  title: string;
-  text: string;
-  status: string;
-  href: string;
-};
 
-const PRIORITY_STYLE: Record<Priority, { label: string; dot: string; pill: string }> = {
-  high: { label: "High", dot: "bg-red-100 text-red-600", pill: "bg-red-100 text-red-800" },
-  medium: { label: "Medium", dot: "bg-amber-100 text-amber-600", pill: "bg-amber-100 text-amber-800" },
-  low: { label: "Low", dot: "bg-blue-100 text-blue-600", pill: "bg-blue-100 text-blue-800" },
-};
+
 
 const STATUS_ICON: Record<LeadStatus, typeof UserRound> = {
   NEW: UserRound,
@@ -85,7 +72,6 @@ export default async function HomePage() {
   const completed = k.completedProjects;
   const totalLeads = Object.values(d.leadCounts).reduce((a, b) => a + b, 0);
   const leadCount = (s: LeadStatus) => d.leadCounts[s];
-  const visible: Row[] = d.rows.map((r) => ({ ...r, href: r.target.kind === "lead" ? `/leads/${r.target.id}` : `/projects/${r.target.id}?tab=${r.target.tab}` }));
 
   const kpis = [
     {
@@ -110,7 +96,7 @@ export default async function HomePage() {
       href: "/projects",
       icon: null,
       tint: "bg-primary/10 text-primary",
-      label: "Contract value",
+      label: "Active contract value",
       value: formatCurrency(contractValue),
       trend: signedRecent > 0 ? `${formatCurrency(signedRecent)} signed in the last 30 days` : "Nothing signed in the last 30 days",
       up: signedRecent > 0,
@@ -119,9 +105,9 @@ export default async function HomePage() {
       href: "/projects",
       icon: CheckCircle2,
       tint: "bg-emerald-100 text-emerald-700",
-      label: "Collected",
+      label: "Collected on active jobs",
       value: formatCurrency(collected),
-      trend: contractValue > 0 ? `${collectedPct}% of contract value` : "Nothing invoiced yet",
+      trend: contractValue > 0 ? `${collectedPct}% of their contract value` : "No active signed jobs",
       up: false,
     },
   ];
@@ -143,18 +129,18 @@ export default async function HomePage() {
           </h1>
           <p className="mt-1 text-muted-foreground">Here&apos;s what&apos;s happening with your renovation business today.</p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm">
+        <div className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground shadow-xs">
           <CalendarDays className="h-4 w-4" />
           {new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(now)}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 @7xl:grid-cols-4">
         {kpis.map((k) => (
           <Link
             key={k.label}
             href={k.href}
-            className="group flex items-start gap-4 rounded-xl border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex items-start gap-4 rounded-xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-full", k.tint)}>
               {k.icon ? <k.icon className="h-6 w-6" /> : <span className="text-sm font-bold">RM</span>}
@@ -176,8 +162,8 @@ export default async function HomePage() {
         ))}
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
-        <section className="rounded-xl border bg-card p-5 shadow-sm">
+      <div className="grid gap-5 @7xl:grid-cols-[1.35fr_1fr]">
+        <section className="rounded-xl border bg-card p-5 shadow-xs">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
               <CircleAlert className="h-5 w-5" />
@@ -186,10 +172,10 @@ export default async function HomePage() {
               <h2 className="text-lg font-semibold tracking-tight">Needs your attention</h2>
               <p className="text-sm text-muted-foreground">Items that require your action across all projects and leads.</p>
             </div>
-            {d.rowsTotal > 0 && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{d.rowsTotal}</span>}
+            {d.rows.length > 0 && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{d.rows.length}</span>}
           </div>
 
-          {visible.length === 0 ? (
+          {d.rows.length === 0 ? (
             <div className="flex flex-col items-center rounded-lg border border-dashed px-4 py-12 text-center">
               <CheckCircle2 className="h-9 w-9 text-emerald-600" />
               <p className="mt-2 font-medium">{totalLeads === 0 && k.activeProjects === 0 ? "Nothing here yet" : "All caught up"}</p>
@@ -205,57 +191,23 @@ export default async function HomePage() {
               )}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border">
-              <div className="hidden grid-cols-[90px_1.1fr_1.5fr_130px_84px] gap-4 bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid">
-                <span>Priority</span>
-                <span>Project / Lead</span>
-                <span>Issue / Task</span>
-                <span>Status</span>
-                <span className="text-right">Action</span>
-              </div>
-              <ul className="divide-y">
-                {visible.map((r) => {
-                  const p = PRIORITY_STYLE[r.priority];
-                  return (
-                    <li key={r.key} className="grid items-center gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[90px_1.1fr_1.5fr_130px_84px]">
-                      <span className="flex items-center gap-2 text-sm font-medium">
-                        <span className={cn("flex h-7 w-7 items-center justify-center rounded-full", p.dot)}>
-                          <CircleAlert className="h-4 w-4" />
-                        </span>
-                        <span className="text-xs">{p.label}</span>
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold leading-snug">{r.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {r.sub}
-                          {r.place ? ` · ${r.place}` : ""}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">{r.title}</div>
-                        <div className="text-xs text-muted-foreground">{r.text}</div>
-                      </div>
-                      <span className={cn("w-fit rounded-full px-2.5 py-0.5 text-xs font-medium", p.pill)}>{r.status}</span>
-                      <Link
-                        href={r.href}
-                        className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 md:justify-self-end"
-                      >
-                        View
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-              {d.rowsTotal > visible.length && (
-                <div className="border-t bg-muted/30 px-4 py-2.5 text-center text-xs text-muted-foreground">
-                  Showing the {visible.length} most urgent of {d.rowsTotal}
-                </div>
-              )}
-            </div>
+            <AttentionList
+              rows={d.rows.slice(0, HOME_ROWS)}
+              footer={
+                d.rows.length > HOME_ROWS && (
+                  <div className="border-t bg-muted/30 px-4 py-2.5 text-center text-xs text-muted-foreground">
+                    Showing the {HOME_ROWS} most urgent of {d.rows.length}.{" "}
+                    <Link href="/attention" className="font-medium text-primary hover:underline">
+                      See all
+                    </Link>
+                  </div>
+                )
+              }
+            />
           )}
         </section>
 
-        <section className="rounded-xl border bg-card p-5 shadow-sm">
+        <section className="rounded-xl border bg-card p-5 shadow-xs">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               <BarChart3 className="h-5 w-5" />
@@ -270,7 +222,7 @@ export default async function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 @7xl:grid-cols-2 @[96rem]:grid-cols-4">
             {tiles.map((t) => (
               <div key={t.label} className="rounded-lg border px-3 py-2.5">
                 <div className="text-xs text-muted-foreground">{t.label}</div>

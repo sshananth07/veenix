@@ -80,7 +80,7 @@ export function BomTab({ project, costs }: { project: ProjectDetail; costs: Reco
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 @7xl:grid-cols-4">
         <Stat icon={Layers} label="Work items" value={String(project.workItems.length)} sub="Rooms / scopes" />
         <Stat icon={Package} label="BOM lines" value={String(project.bomItems.length)} sub={`${selfCount} self-performed, ${outsourcedCount} outsourced`} />
         <Stat icon={Wallet} label="Direct cost" value={formatCurrency(total)} sub="Total cost, before markup" />
@@ -112,7 +112,7 @@ export function BomTab({ project, costs }: { project: ProjectDetail; costs: Reco
         const reason = lines.length === 0 ? "No BOM lines yet" : "Some lines are not priced yet";
         const lockedReason = lines.some((b) => poBomIds.has(b.id)) ? "A line here already has a purchase order" : null;
         return (
-          <section key={w.id} className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <section key={w.id} className="overflow-hidden rounded-xl border bg-card shadow-xs">
             <header className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Layers className="h-6 w-6" />
@@ -144,6 +144,7 @@ export function BomTab({ project, costs }: { project: ProjectDetail; costs: Reco
                   }
                 />
                 <FormDialog
+                  perm="bom:write"
                   destructive
                   title={`Delete "${w.name}"?`}
                   description={
@@ -180,7 +181,7 @@ export function BomTab({ project, costs }: { project: ProjectDetail; costs: Reco
             ) : (
               <div className="px-4 pb-4">
                 <div className="overflow-hidden rounded-lg border">
-                  <div className={cn("hidden gap-x-4 bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid", BOM_GRID)}>
+                  <div className={cn("hidden gap-x-4 bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground @3xl:grid", BOM_GRID)}>
                     <span>Job name</span>
                     <span>Type</span>
                     <span>Quantity &amp; rate</span>
@@ -235,7 +236,7 @@ function Stat({
   good?: boolean;
 }) {
   return (
-    <div className="flex items-start gap-4 rounded-xl border bg-card p-5 shadow-sm">
+    <div className="flex items-start gap-4 rounded-xl border bg-card p-5 shadow-xs">
       <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", good ? "bg-emerald-100 text-emerald-700" : "bg-primary/10 text-primary")}>
         <Icon className="h-6 w-6" />
       </span>

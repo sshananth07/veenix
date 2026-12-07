@@ -7,11 +7,12 @@ import { FormDialog } from "@/components/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { lineTotal, parseRinggit, senToInput } from "@veenix/shared";
+import { lineTotal, normalizeUnit, parseRinggit, senToInput } from "@veenix/shared";
 import { calcBomTotal } from "@/lib/bom-math";
-import { MATERIAL_UNITS, WORK_UNITS, WORK_UNIT_GROUPS } from "@/lib/types";
+import { UnitPicker } from "./UnitPicker";
+import { MATERIAL_UNITS, WORK_UNIT_GROUPS } from "@/lib/types";
 import { cn, formatCurrency, formatMoney2, formatNumber } from "@/lib/utils";
 
 export type BomFormItem = {
@@ -29,21 +30,8 @@ export type BomFormItem = {
 type MaterialRow = { name: string; qty: string; unit: string; cost: string };
 
 const unitHint = (unit: string) => WORK_UNIT_GROUPS.flatMap((g) => g.units).find((u) => u.value === unit)?.hint;
-// "Area (sq ft)": the measure and the unit together, as shown in the picker.
-const unitLabel = (unit: string) => {
-  const group = WORK_UNIT_GROUPS.find((g) => g.units.some((u) => u.value === unit));
-  return group ? `${group.label} (${unit})` : unit;
-};
 
-export function BomFormDialog({
-  projectId,
-  workItems,
-  item,
-  defaultWorkItemId,
-  hasDraftQuotation,
-  inSignedQuotation,
-  trigger,
-}: {
+type BomFormProps = {
   projectId: string;
   workItems: { id: string; name: string }[];
   item?: BomFormItem;
@@ -51,7 +39,24 @@ export function BomFormDialog({
   hasDraftQuotation?: boolean;
   inSignedQuotation?: boolean;
   trigger: React.ReactNode;
-}) {
+};
+
+/** A fresh form after every save, so the next "Add BOM line" doesn't open with the last line's figures. */
+export function BomFormDialog(props: BomFormProps) {
+  const [saves, setSaves] = useState(0);
+  return <BomForm key={saves} {...props} onSaved={() => setSaves((n) => n + 1)} />;
+}
+
+function BomForm({
+  projectId,
+  workItems,
+  item,
+  defaultWorkItemId,
+  hasDraftQuotation,
+  inSignedQuotation,
+  trigger,
+  onSaved,
+}: BomFormProps & { onSaved: () => void }) {
   const [workItemId, setWorkItemId] = useState(item?.workItemId ?? defaultWorkItemId ?? "");
   const [performedBy, setPerformedBy] = useState<"OUTSOURCED" | "SELF">(item?.performedBy === "SELF" ? "SELF" : "OUTSOURCED");
   const [unit, setUnit] = useState(item?.unit ?? "sq ft");
@@ -65,7 +70,10 @@ export function BomFormDialog({
   const [crewOpen, setCrewOpen] = useState(true);
 
   const self = performedBy === "SELF";
-  const lump = unit === "lot";
+  // Suggested units are normalized as typed ("sqft" → "sq ft"); anything else is the contractor's own unit.
+  const unitShown = normalizeUnit(unit) ?? unit.trim();
+  const unitPer = unitShown || "unit";
+  const lump = unitShown === "lot";
   const qtyNum = lump ? 1 : Number(qty) || 0;
   const rateNum = parseRinggit(unitCost) ?? 0;
   const materialRows = self ? materials.map((m) => ({ ...m, qtyNum: Number(m.qty) || 0, costNum: parseRinggit(m.cost) ?? 0 })) : [];
@@ -74,7 +82,7 @@ export function BomFormDialog({
     unitCost: rateNum,
     materials: materialRows.map((m) => ({ qty: m.qtyNum, unitCost: m.costNum })),
   });
-  const canSave = workItemId !== "" && qtyNum > 0 && totals.total > 0;
+  const canSave = workItemId !== "" && unitShown !== "" && qtyNum > 0 && totals.total > 0;
 
   const workers = Number(crew.workers) || 0;
   const days = Number(crew.days) || 0;
@@ -87,20 +95,19 @@ export function BomFormDialog({
       ? "Labour cost, whole job (RM)"
       : "Budget, whole job (RM)"
     : self
-      ? `Labour rate per ${unit} (RM)`
-      : `Budget rate per ${unit} (RM)`;
+      ? `Labour rate per ${unitPer} (RM)`
+      : `Budget rate per ${unitPer} (RM)`;
 
   const updateMaterial = (i: number, patch: Partial<MaterialRow>) => setMaterials((rows) => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const addMaterial = () =>
     setMaterials((rows) => [
       ...rows,
-      { name: "", qty: qtyNum > 0 && !lump ? String(qtyNum) : "", unit: !lump && MATERIAL_UNITS.includes(unit) ? unit : "nos", cost: "" },
+      { name: "", qty: qtyNum > 0 && !lump ? String(qtyNum) : "", unit: !lump && MATERIAL_UNITS.includes(unitShown) ? unitShown : "nos", cost: "" },
     ]);
-
-  const customUnit = !WORK_UNITS.includes(unit) ? unit : null;
 
   return (
     <FormDialog
+      perm="bom:write"
       trigger={trigger}
       presentation="drawer"
       title={item ? "Edit BOM line" : "Add BOM line"}
@@ -113,6 +120,7 @@ export function BomFormDialog({
       }
       submitLabel={item ? "Save changes" : "Save BOM line"}
       action={(fd) => saveBomItem(projectId, item?.id ?? null, fd)}
+      onSuccess={onSaved}
       disabled={!canSave}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -175,53 +183,16 @@ export function BomFormDialog({
       </fieldset>
 
       <div className="grid gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Quantity" htmlFor="qty" required>
-            <Input
-              id="qty"
-              name="qty"
-              type="number"
-              min={0}
-              step="any"
-              value={lump ? "1" : qty}
-              readOnly={lump}
-              onChange={(e) => setQty(e.target.value)}
-              placeholder="e.g. 200"
-              required
-              className={lump ? "bg-muted text-muted-foreground" : undefined}
-            />
-          </Field>
+        <div className={cn("grid gap-4", lump ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+          {lump ? (
+            <input type="hidden" name="qty" value="1" />
+          ) : (
+            <Field label="Quantity" htmlFor="qty" required>
+              <Input id="qty" name="qty" type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 200" required />
+            </Field>
+          )}
           <Field label="Measured in" htmlFor="unit" required>
-            <Select
-              name="unit"
-              value={unit}
-              onValueChange={(v) => {
-                setUnit(v);
-                if (v === "lot") setQty("1");
-              }}
-            >
-              <SelectTrigger id="unit">
-                <SelectValue>{unitLabel(unit)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {customUnit && (
-                  <SelectGroup>
-                    <SelectLabel>Current value</SelectLabel>
-                    <SelectItem value={customUnit}>{customUnit}</SelectItem>
-                  </SelectGroup>
-                )}
-                {WORK_UNIT_GROUPS.map((g) => (
-                  <SelectGroup key={g.label}>
-                    <SelectLabel>{g.label}</SelectLabel>
-                    {g.units.map((u) => (
-                      <SelectItem key={u.value} value={u.value}>
-                        {u.value}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ))}
-              </SelectContent>
-            </Select>
+            <UnitPicker id="unit" name="unit" value={unit} onChange={setUnit} />
           </Field>
           <Field label={rateLabel} htmlFor="unitCost" required>
             <Input
@@ -235,17 +206,15 @@ export function BomFormDialog({
             />
           </Field>
         </div>
-        {customUnit ? (
-          <p className="-mt-2 text-xs text-amber-700">&quot;{customUnit}&quot; is not a standard unit. Pick one from the list so quantities stay meaningful.</p>
-        ) : (
-          unitHint(unit) && <p className="-mt-2 text-xs text-muted-foreground">{unitHint(unit)}</p>
-        )}
+        <p className="-mt-2 text-xs text-muted-foreground">
+          {unitHint(unitShown) ?? (unitShown ? `Priced per ${unitShown}. Use any unit your vendor or crew quotes in.` : "Pick a suggestion or type the unit your vendor quotes in.")}
+        </p>
 
         <div className="flex items-center gap-3 rounded-lg bg-primary/5 px-4 py-2.5 text-sm">
           <Calculator className="h-4 w-4 shrink-0 text-primary" />
           <span className="tabular-nums text-muted-foreground">
             <span className="font-medium text-foreground">Formula:</span>{" "}
-            {lump ? "Lump sum" : `${formatNumber(qtyNum)} ${unit} × ${formatMoney2(rateNum)}`} = <span className="font-semibold text-foreground">{formatCurrency(totals.base)}</span>
+            {lump ? "Lump sum" : `${formatNumber(qtyNum)} ${unitPer} × ${formatMoney2(rateNum)}`} = <span className="font-semibold text-foreground">{formatCurrency(totals.base)}</span>
           </span>
         </div>
       </div>
@@ -284,10 +253,10 @@ export function BomFormDialog({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {crewTotal > 0 ? (qtyNum > 0 ? `Spread over ${formatNumber(qtyNum)} ${unit} that is ${formatMoney2(crewRate)} per ${unit}.` : "Enter the quantity above to get a rate.") : "Fill in the crew to get a suggested rate."}
+                  {crewTotal > 0 ? (qtyNum > 0 ? `Spread over ${formatNumber(qtyNum)} ${unitPer} that is ${formatMoney2(crewRate)} per ${unitPer}.` : "Enter the quantity above to get a rate.") : "Fill in the crew to get a suggested rate."}
                 </span>
                 <Button type="button" size="sm" variant="outline" disabled={crewRate <= 0} onClick={() => setUnitCost(senToInput(crewRate))}>
-                  Use {formatMoney2(crewRate)} per {unit}
+                  Use {formatMoney2(crewRate)} per {unitPer}
                 </Button>
               </div>
             </div>

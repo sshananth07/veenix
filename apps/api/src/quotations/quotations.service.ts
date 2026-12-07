@@ -12,6 +12,7 @@ import { indexEntry } from "../search/search";
 import { applySchedule } from "../billing/schedule";
 import { loadOrg } from "../orgs/org.model";
 import { loadProject } from "../projects/project.model";
+import { autoAdvance } from "../projects/stage";
 import { QuotationModel, type QuotationDoc } from "./quotation.model";
 import { createDraft, readinessError, readinessOf } from "./draft";
 
@@ -44,6 +45,8 @@ export class QuotationsService {
       if (!readiness.ready) throw rule(readinessError(readiness.blockers));
       const q = await createDraft(project, null, input.markupPct);
       await saved(q, project.name);
+      await autoAdvance(project, "QUOTING", "the first quotation draft was built");
+      await project.save();
       return { id: String(q._id) };
     });
   }
@@ -58,6 +61,24 @@ export class QuotationsService {
       const q = await createDraft(project, from);
       await saved(q, project.name);
       return { id: String(q._id) };
+    });
+  }
+
+  /** The job's SST rate (null follows the firm's). Sent versions keep the rate they were sent at; only the open draft is repriced. */
+  async setTax(projectId: Id, input: { sstBps: number | null }) {
+    await tx(async () => {
+      if (await QuotationModel.exists({ projectId, status: "ACCEPTED" })) throw rule("The quotation is signed. Further changes go through Variation Orders.");
+      const project = await loadProject(projectId);
+      const from = project.sstBps ?? null;
+      project.set({ sstBps: input.sstBps });
+      await project.save();
+      const draft = await QuotationModel.findOne({ projectId, status: "DRAFT" });
+      if (draft) {
+        draft.sstBps = input.sstBps ?? (await loadOrg()).sstBps;
+        await saved(draft);
+      }
+      await audit("project.tax_changed", "project", projectId, { from, to: input.sstBps }, projectId);
+      changed({ kind: "project", projectId: String(projectId) });
     });
   }
 
@@ -97,11 +118,21 @@ export class QuotationsService {
     await saved(q);
   }
 
+  /** The draft's discount and valid-until date. */
+  async setOffer(id: Id, input: { discount: number; validUntil: Date | null }) {
+    const q = await this.draftForEdit(id);
+    const { subtotal } = quotationTotals(q.lineItems, q.sstBps);
+    if (input.discount > subtotal) throw rule("The discount can't be more than the quotation's subtotal");
+    q.set({ discount: input.discount, validUntil: input.validUntil });
+    await saved(q);
+  }
+
   async send(id: Id) {
     await tx(async () => {
       const q = await loadQuotation(id);
       if (q.status !== "DRAFT") throw rule("Only a draft can be sent");
       if (q.lineItems.length === 0) throw rule("There are no priced lines to send");
+      if (q.discount > quotationTotals(q.lineItems, q.sstBps).subtotal) throw rule("The discount is more than the quotation's subtotal. Lower it before sending.");
       if (q.terms.reduce((s, t) => s + t.pct, 0) !== 100) throw rule("Set the payment terms first. They must add up to 100% of the contract sum.");
       const project = await loadProject(q.projectId);
       const readiness = readinessOf(project);
@@ -151,7 +182,7 @@ export class QuotationsService {
       const q = await this.openForClient(id);
       const project = await loadProject(q.projectId);
       const signedBy = input.signedBy ?? project.clientName;
-      const total = quotationTotals(q.lineItems, (await loadOrg()).sstBps).total;
+      const total = quotationTotals(q.lineItems, q.sstBps, q.discount).total;
 
       await QuotationModel.deleteMany({ projectId: q.projectId, status: "DRAFT" });
       await QuotationModel.updateMany({ projectId: q.projectId, _id: { $ne: q._id }, status: { $in: OPEN_QUOTATION_STATUSES } }, { $set: { status: "SUPERSEDED" } });
@@ -162,6 +193,7 @@ export class QuotationsService {
       project.contractValue = total;
       // The client's payment schedule follows the terms they just signed.
       if (project.milestones.length === 0 && q.terms.length > 0) applySchedule(project, q.terms, total);
+      await autoAdvance(project, "WORK_IN_PROGRESS", `Rev ${q.revision} was signed`);
       await project.save();
       await audit("quotation.accepted", "quotation", q._id, { total, signedBy }, q.projectId);
     });

@@ -3,7 +3,7 @@
 import { senToInput } from "@veenix/shared";
 import { useState } from "react";
 import { Store } from "lucide-react";
-import { acceptQuote, attachVendorInvoice, quoteReceived, recordMilestonePayment, requestQuotes, reviseQuote, setPoTerms } from "@/actions/vendors";
+import { acceptQuote, attachVendorInvoice, cancelAward, quoteReceived, recordMilestonePayment, requestQuotes, reviseQuote, setPoTerms } from "@/actions/vendors";
 import { FormDialog } from "@/components/FormDialog";
 import { PaymentTermsEditor } from "@/components/projects/vendors/PaymentTermsEditor";
 import { Field } from "@/components/ui/field";
@@ -29,6 +29,7 @@ export function RequestQuotesDialog({
 
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={firstRequest ? `Request quotes: ${workPackage}` : `Invite more vendors: ${workPackage}`}
       description="Ask as many vendors as you like. Their quotes land side by side so you can compare price, lead time and warranty."
@@ -85,6 +86,7 @@ export function QuoteReceivedDialog({
   const editing = quote.quotedPrice > 0;
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Quote received: ${vendorName}`}
       description="Enter what the vendor quoted and attach their document as proof."
@@ -134,6 +136,7 @@ export function RevisedQuoteDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Revised quote: ${vendorName}`}
       description={`Round ${round}. Their earlier quote of ${formatCurrency(previous.quotedPrice)} stays in the history; this one replaces it as the current offer.`}
@@ -179,6 +182,7 @@ export function AcceptQuoteDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       presentation="drawer"
       title="Accept quote"
@@ -217,6 +221,25 @@ export function AcceptQuoteDialog({
   );
 }
 
+export function CancelAwardDialog({ po, vendorName, trigger }: { po: { id: string; code: string; amount: number }; vendorName: string; trigger: React.ReactNode }) {
+  return (
+    <FormDialog
+      perm="procurement:write"
+      trigger={trigger}
+      title={`Cancel the award to ${vendorName}?`}
+      description={`${po.code} for ${formatCurrency(po.amount)} is marked cancelled and kept on record. The package goes back to its quotes, so you can accept another vendor's. Tell ${vendorName} the PO is withdrawn.`}
+      submitLabel="Cancel award"
+      pendingLabel="Cancelling..."
+      destructive
+      action={(fd) => cancelAward(po.id, fd)}
+    >
+      <Field label="Reason" htmlFor="reason" required hint="Kept with the cancelled PO.">
+        <Textarea id="reason" name="reason" maxLength={300} rows={3} placeholder="e.g. Vendor can't start until March" required />
+      </Field>
+    </FormDialog>
+  );
+}
+
 export function EditTermsDialog({
   poId,
   poCode,
@@ -232,6 +255,7 @@ export function EditTermsDialog({
 }) {
   return (
     <FormDialog
+      perm="procurement:write"
       trigger={trigger}
       title={`Payment terms: ${poCode}`}
       description="Each term becomes a payment milestone that needs the vendor's invoice before you pay."
@@ -255,6 +279,7 @@ export function AttachInvoiceDialog({
 }) {
   return (
     <FormDialog
+      perm="vendor_payment:write"
       trigger={trigger}
       title={`Vendor invoice: ${milestone.label}`}
       description={`${vendorName} bills ${formatCurrency(milestone.amount)} for this milestone. Attach the invoice you received.`}
@@ -287,23 +312,25 @@ export function RecordPaymentDialog({
   payee,
   trigger,
 }: {
-  milestone: { id: string; label: string; amount: number; invoiceNo: string | null };
+  milestone: { id: string; label: string; amount: number; paidAmount: number | null; invoiceNo: string | null };
   payee: string;
   trigger: React.ReactNode;
 }) {
   const [method, setMethod] = useState("Bank Transfer");
+  const owed = milestone.amount - (milestone.paidAmount ?? 0);
   return (
     <FormDialog
+      perm="vendor_payment:write"
       trigger={trigger}
       title={`Record payment: ${milestone.label}`}
-      description={`Paying ${payee} against invoice ${milestone.invoiceNo ?? ""}.`}
+      description={`Paying ${payee} against invoice ${milestone.invoiceNo ?? ""}. ${formatCurrency(owed)} is still owed; pay all of it or part.`}
       submitLabel="Record payment"
       pendingLabel="Recording..."
       action={(fd) => recordMilestonePayment(milestone.id, fd)}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Amount paid (RM)" htmlFor="paidAmount" required>
-          <Input id="paidAmount" name="paidAmount" inputMode="decimal" defaultValue={senToInput(milestone.amount)} required />
+          <Input id="paidAmount" name="paidAmount" inputMode="decimal" defaultValue={senToInput(owed)} required />
         </Field>
         <Field label="Payment date" htmlFor="paidDate" required>
           <Input id="paidDate" name="paidDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />

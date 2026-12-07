@@ -2,7 +2,7 @@ import { ArrowDownToLine, Check, CheckCircle2, ExternalLink, FileText, Pencil, S
 import type { ProjectDetail } from "@/lib/projectQuery";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { AttachInvoiceDialog, EditTermsDialog, RecordPaymentDialog } from "@/components/projects/vendors/VendorDialogs";
+import { AttachInvoiceDialog, CancelAwardDialog, EditTermsDialog, RecordPaymentDialog } from "@/components/projects/vendors/VendorDialogs";
 import { SendDocumentButtons } from "@/components/SendDocumentButtons";
 
 type Bom = ProjectDetail["bomItems"][number];
@@ -12,6 +12,7 @@ type Po = ProjectDetail["purchaseOrders"][number];
 const MILESTONE_STATUS: Record<string, { label: string; pill: string }> = {
   PENDING: { label: "Awaiting invoice", pill: "bg-amber-100 text-amber-800" },
   INVOICED: { label: "Invoice in", pill: "bg-blue-100 text-blue-800" },
+  PART_PAID: { label: "Part paid", pill: "bg-sky-100 text-sky-800" },
   PAID: { label: "Paid", pill: "bg-emerald-100 text-emerald-800" },
 };
 
@@ -19,15 +20,15 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
   return (
     <div className="space-y-4">
       {items.map(({ bom, rfq, po }) => {
-        const paid = po.milestones.filter((m) => m.status === "PAID").reduce((s, m) => s + (m.paidAmount ?? 0), 0);
+        const paid = po.milestones.reduce((s, m) => s + (m.paidAmount ?? 0), 0);
         const fullyPaid = po.milestones.length > 0 && po.milestones.every((m) => m.status === "PAID");
         const over = po.amount > bom.estTotal;
         const diff = Math.abs(po.amount - bom.estTotal);
         const status = over ? { label: "Over budget", pill: "bg-red-100 text-red-800" } : fullyPaid ? { label: "Fully paid", pill: "bg-emerald-100 text-emerald-800" } : { label: "On track", pill: "bg-emerald-100 text-emerald-800" };
 
         return (
-          <article key={po.id} id={`pkg-${bom.id}`} className="scroll-mt-24 grid overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
-            <div className="space-y-4 p-5 lg:border-r">
+          <article key={po.id} id={`pkg-${bom.id}`} className="scroll-mt-24 grid overflow-hidden rounded-xl border bg-card shadow-xs @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
+            <div className="space-y-4 p-5 @5xl:border-r">
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Store className="h-5 w-5" />
@@ -59,7 +60,18 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                     PO PDF
                   </a>
                 </Button>
-                <SendDocumentButtons type="po" id={po.id} defaultEmail={po.vendor.email} defaultPhone={po.vendor.phone} />
+                <SendDocumentButtons type="po" id={po.id} defaultEmail={po.vendor.email} defaultPhone={po.vendor.phone} small />
+                {paid === 0 && (
+                  <CancelAwardDialog
+                    po={po}
+                    vendorName={po.vendor.name}
+                    trigger={
+                      <Button variant="ghost" size="sm" className="text-muted-foreground">
+                        Cancel award
+                      </Button>
+                    }
+                  />
+                )}
                 {rfq && rfq.quotes.length > 0 && (
                   <details className="text-xs">
                     <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">RFQs and quotes ({rfq.quotes.length})</summary>
@@ -108,7 +120,8 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                 <>
                   <ul className="divide-y rounded-lg border bg-card">
                     {po.milestones.map((m) => {
-                      const st = MILESTONE_STATUS[m.status] ?? MILESTONE_STATUS.PENDING;
+                      const partPaid = m.status === "INVOICED" && (m.paidAmount ?? 0) > 0;
+                      const st = MILESTONE_STATUS[partPaid ? "PART_PAID" : m.status] ?? MILESTONE_STATUS.PENDING;
                       return (
                         <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                           <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", m.status === "PAID" ? "border-emerald-500 bg-emerald-500 text-white" : m.status === "INVOICED" ? "border-blue-500" : "border-muted-foreground/40")}>
@@ -120,9 +133,13 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
                             </div>
                             {m.status === "PAID" ? (
                               <div className="text-xs text-muted-foreground">
-                                Paid {formatDate(m.paidDate)}
+                                {m.payments.length > 1 ? `Paid in ${m.payments.length} parts, last on ${formatDate(m.paidDate)}` : `Paid ${formatDate(m.paidDate)}`}
                                 {m.method ? ` · ${m.method}` : ""}
                                 {m.bankRef ? ` · ${m.bankRef}` : ""}
+                              </div>
+                            ) : partPaid ? (
+                              <div className="text-xs text-muted-foreground">
+                                {formatCurrency(m.paidAmount ?? 0)} paid, {formatCurrency(m.amount - (m.paidAmount ?? 0))} still owed
                               </div>
                             ) : (
                               m.invoiceNo && <div className="text-xs text-muted-foreground">Invoice {m.invoiceNo}</div>
@@ -186,5 +203,26 @@ export function AwardedVendors({ items }: { items: { bom: Bom; rfq: Rfq | undefi
         );
       })}
     </div>
+  );
+}
+
+/** Awards withdrawn from a vendor: kept on record, with why. */
+export function CancelledAwards({ pos, bomName }: { pos: NonNullable<ProjectDetail["cancelledPurchaseOrders"]>; bomName: (rfqId: string | null) => string }) {
+  return (
+    <ul className="divide-y rounded-xl border bg-card text-sm shadow-xs">
+      {pos.map((po) => (
+        <li key={po.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+          <a href={`/api/documents/po/${po.id}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+            {po.code}
+          </a>
+          <span className="min-w-0 flex-1 truncate">
+            {po.vendor.name} · {bomName(po.rfqId)}
+          </span>
+          <span className="tabular-nums text-muted-foreground line-through">{formatCurrency(po.amount)}</span>
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Cancelled{po.cancelledAt ? ` ${formatDate(po.cancelledAt)}` : ""}</span>
+          {po.cancelReason && <p className="basis-full text-xs text-muted-foreground">{po.cancelReason}</p>}
+        </li>
+      ))}
+    </ul>
   );
 }

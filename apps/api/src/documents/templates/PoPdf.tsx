@@ -1,7 +1,7 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import { styles } from "./styles";
 import { Letterhead, MetaGrid, Footer } from "./Letterhead";
-import { formatCurrency, formatDate } from "@veenix/shared";
+import { formatMoney2, formatDate } from "@veenix/shared";
 
 interface PoPdfProps {
   company: { companyName: string; companyAddress: string; companyReg: string; companyPhone: string };
@@ -47,14 +47,14 @@ export function PoPdf({ company, po, milestones, vendorName, project, rfqCode }:
           <View style={styles.tableRow}>
             <Text style={[styles.td, styles.colDesc]}>{po.description}</Text>
             <Text style={[styles.td, styles.colQty]}>{po.qty}</Text>
-            <Text style={[styles.td, styles.colTotal]}>{formatCurrency(po.amount)}</Text>
+            <Text style={[styles.td, styles.colTotal]}>{formatMoney2(po.amount)}</Text>
           </View>
         </View>
 
         <View style={styles.totalsBlock}>
           <View style={styles.grandTotalRow}>
             <Text style={styles.grandTotalLabel}>PO Total</Text>
-            <Text style={styles.grandTotalValue}>{formatCurrency(po.amount)}</Text>
+            <Text style={styles.grandTotalValue}>{formatMoney2(po.amount)}</Text>
           </View>
         </View>
 
@@ -78,7 +78,7 @@ export function PoPdf({ company, po, milestones, vendorName, project, rfqCode }:
                 <View key={m.seq} style={styles.tableRow}>
                   <Text style={[styles.td, styles.colDesc]}>{m.label}</Text>
                   <Text style={[styles.td, styles.colQty]}>{m.pct}%</Text>
-                  <Text style={[styles.td, styles.colTotal]}>{formatCurrency(m.amount)}</Text>
+                  <Text style={[styles.td, styles.colTotal]}>{formatMoney2(m.amount)}</Text>
                 </View>
               ))}
             </View>

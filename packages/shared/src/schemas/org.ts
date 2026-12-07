@@ -25,6 +25,8 @@ export const pricingInput = z.strictObject({
 });
 
 export const taxInput = z.strictObject({ sstBps: z.int().min(0).max(2000) });
+/** A job's own SST rate; null goes back to the firm's. */
+export const projectTaxInput = z.strictObject({ sstBps: z.int().min(0).max(2000).nullable() });
 
 export const einvoiceSettingsInput = z
   .strictObject({

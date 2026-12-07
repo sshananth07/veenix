@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { apiAction } from "@/lib/api";
+import { apiAction, apiActionData } from "@/lib/api";
 import { parseAddress } from "@/lib/address";
 import { fileRef, num, optStr, str, type ActionResult } from "@/lib/actionResult";
 
@@ -43,6 +43,14 @@ export async function updateMarkupSettings(formData: FormData): Promise<ActionRe
   return r;
 }
 
+export async function updateTaxRate(formData: FormData): Promise<ActionResult> {
+  const pct = num(formData, "sstPct");
+  if (pct == null) return { ok: false, error: "Enter the SST rate" };
+  const r = await apiAction("/org/tax", { method: "PATCH", body: { sstBps: Math.round(pct * 100) } });
+  revalidatePath("/settings");
+  return r;
+}
+
 export async function updateEinvoiceSettings(formData: FormData): Promise<ActionResult> {
   // The .p12 goes straight to the API (never to storage); the API keeps only the encrypted key.
   const file = formData.get("certificate");
@@ -65,6 +73,22 @@ export async function updateEinvoiceSettings(formData: FormData): Promise<Action
       certificatePassword: certificateBase64 ? str(formData, "certificatePassword") : undefined,
     },
   });
+  revalidatePath("/settings");
+  return r;
+}
+
+export async function startWhatsAppLink() {
+  return apiActionData<{ code: string; waUrl: string }>("/whatsapp/link", { method: "POST" });
+}
+
+export async function setWhatsAppNotify(notify: boolean): Promise<ActionResult> {
+  const r = await apiAction("/whatsapp/link", { method: "PATCH", body: { notify } });
+  revalidatePath("/settings");
+  return r;
+}
+
+export async function unlinkWhatsApp(): Promise<ActionResult> {
+  const r = await apiAction("/whatsapp/link", { method: "DELETE" });
   revalidatePath("/settings");
   return r;
 }

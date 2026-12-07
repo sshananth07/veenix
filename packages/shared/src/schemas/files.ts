@@ -10,4 +10,7 @@ export const presignInput = z.strictObject({
 });
 export type PresignInput = z.infer<typeof presignInput>;
 
+/** The signed-in user's profile photo: a new upload, or null to remove it. */
+export const avatarInput = z.strictObject({ avatar: uploadRef.nullable() });
+
 export const projectFilesInput = z.strictObject({ files: z.array(uploadRef).min(1, "Choose at least one file").max(20) });

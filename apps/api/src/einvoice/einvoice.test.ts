@@ -9,6 +9,8 @@ import { tx } from "../common/tx";
 import { OrgModel } from "../orgs/org.model";
 import { ProjectModel } from "../projects/project.model";
 import { InvoiceModel } from "../billing/invoice.model";
+import { CreditNoteModel } from "../billing/credit-note.model";
+import { BillingService } from "../billing/billing.service";
 import { asOrg, newId } from "../../test/ctx";
 import * as myinvois from "./myinvois";
 import "./einvoice.jobs";
@@ -25,6 +27,7 @@ vi.mock("./myinvois", async (original) => ({
   submit: vi.fn(async () => ({ submissionUid: "S1", uuid: "U1" })),
   getSubmission: vi.fn(),
   documentDetails: vi.fn(),
+  cancelDocument: vi.fn(async () => undefined),
 }));
 
 let key: { privateKeyPem: string; certificate: Buffer } | null = null;
@@ -87,7 +90,7 @@ describe("e-invoice jobs", () => {
     if (!(await OrgModel.exists({ _id: org }))) await OrgModel.create({ _id: org, companyName: "Wawasan", createdBy: newId() });
     const milestoneId = newId();
     const [p] = await run(() => ProjectModel.create([{ code: `PRJ-${milestoneId}`, name: "Bangsar condo", clientName: "Aisha", milestones: [{ _id: milestoneId, seq: 1, name: "Deposit", amount: 108_000 }], ...project }]));
-    const [inv] = await run(() => InvoiceModel.create([{ code: `INV-${milestoneId}`, projectId: p._id, milestoneId, amount: 100_000, sstAmount: 8_000, einvoice }]));
+    const [inv] = await run(() => InvoiceModel.create([{ code: `INV-${milestoneId}`, projectId: p._id, milestoneId, amount: 100_000, sstAmount: 8_000, sstBps: 800, einvoice }]));
     return inv._id;
   }
   const einvoiceOf = async (id: unknown) => (await run(() => InvoiceModel.findById(id).lean()))!.einvoice;
@@ -127,5 +130,28 @@ describe("e-invoice jobs", () => {
     await runDue();
     expect(myinvois.submit).not.toHaveBeenCalled();
     expect((await einvoiceOf(id)).errors).toContain("Add the client's phone number to the project");
+  });
+
+  it("voids a validated e-invoice: cancelled on MyInvois within 72 hours, a credit-note e-invoice after", async () => {
+    const billing = new BillingService();
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+
+    const fresh = await invoiceFor(complete, { status: "VALID", environment: "preprod", uuid: "UF", longId: "LF", validatedAt: hoursAgo(2) });
+    expect(await run(() => billing.voidInvoice(fresh, { reason: "Wrong amount" }))).toMatchObject({ cancelled: true, creditNoteId: null });
+    expect(vi.mocked(myinvois.cancelDocument)).toHaveBeenCalledWith(expect.anything(), "t", "UF", "Wrong amount");
+    expect(await run(() => InvoiceModel.findById(fresh).lean())).toMatchObject({ status: "VOID", einvoice: { status: "CANCELLED" } });
+
+    const old = await invoiceFor(complete, { status: "VALID", environment: "preprod", uuid: "UO", longId: "LO", validatedAt: hoursAgo(73) });
+    vi.mocked(myinvois.cancelDocument).mockClear();
+    vi.mocked(myinvois.getSubmission).mockResolvedValueOnce({ status: "Valid", documents: [{ uuid: "U1", status: "Valid", longId: "L1" }] });
+    const { creditNoteId } = await run(() => billing.voidInvoice(old, { reason: "Wrong client" }));
+    await runDue();
+    expect(myinvois.cancelDocument).not.toHaveBeenCalled();
+    const doc = JSON.parse(Buffer.from(vi.mocked(myinvois.submit).mock.calls[0][2].json).toString()).Invoice[0];
+    expect(doc.InvoiceTypeCode[0]._).toBe("02");
+    expect(doc.BillingReference[0].InvoiceDocumentReference[0]).toEqual({ ID: [{ _: `INV-${(await run(() => InvoiceModel.findById(old).lean()))!.milestoneId}` }], UUID: [{ _: "UO" }] });
+    const cn = (await run(() => CreditNoteModel.findById(creditNoteId).lean()))!;
+    expect(cn.einvoice).toMatchObject({ status: "VALID", uuid: "U1" });
+    expect(cn.snapshot?.key).toBeTruthy();
   });
 });

@@ -4,10 +4,15 @@ import { registerJob } from "../jobs/jobs";
 import { newKey, putObject } from "../storage/storage";
 import { QuotationModel } from "../quotations/quotation.model";
 import { InvoiceModel } from "../billing/invoice.model";
+import { CreditNoteModel } from "../billing/credit-note.model";
 import { DocumentModel } from "./document.model";
 import { DocumentsService, type DocType } from "./documents.service";
 
 const docs = new DocumentsService();
+// Documents frozen once issued: the copy the client got is the copy kept.
+type Frozen = "quotation" | "invoice" | "credit-note";
+const FROZEN = { quotation: QuotationModel, invoice: InvoiceModel, "credit-note": CreditNoteModel } as unknown as Record<Frozen, typeof QuotationModel>;
+const isFrozen = (t: DocType): t is Frozen => t in FROZEN;
 
 /** Renders a document, stores the PDF and records it with its SHA-256. */
 export async function storeDocument(type: DocType, id: Types.ObjectId, opts: { vendorId?: string } = {}) {
@@ -19,10 +24,10 @@ export async function storeDocument(type: DocType, id: Types.ObjectId, opts: { v
   return { documentId: doc._id, key, sha256, filename, projectId };
 }
 
-/** The frozen copy for sent quotations and invoices (made now if the snapshot job hasn't run yet); a new stored render otherwise. */
+/** The frozen copy for sent quotations, invoices and credit notes (made now if the snapshot job hasn't run yet); a new stored render otherwise. */
 export async function storedFor(type: DocType, id: Types.ObjectId, opts: { vendorId?: string } = {}) {
-  if (type !== "quotation" && type !== "invoice") return storeDocument(type, id, opts);
-  const Model = (type === "quotation" ? QuotationModel : InvoiceModel) as typeof QuotationModel;
+  if (!isFrozen(type)) return storeDocument(type, id, opts);
+  const Model = FROZEN[type];
   const rec = await Model.findById(id).select("status snapshot").lean();
   // A draft renders fresh each time. Its stored copy must never stand in for the sent version later.
   if (type === "quotation" && rec?.status === "DRAFT") return storeDocument(type, id, opts);
@@ -38,12 +43,12 @@ export async function storedFor(type: DocType, id: Types.ObjectId, opts: { vendo
   return doc;
 }
 
-registerJob<{ type: "quotation" | "invoice"; id: string }>("document.snapshot", async ({ type, id }) => {
+registerJob<{ type: Frozen; id: string }>("document.snapshot", async ({ type, id }) => {
   const refId = new Types.ObjectId(id);
-  const Model = type === "quotation" ? QuotationModel : InvoiceModel;
-  const current = await (Model as typeof InvoiceModel).findById(refId).select("snapshot").lean();
+  const Model = FROZEN[type];
+  const current = await Model.findById(refId).select("snapshot").lean();
   if (current?.snapshot?.key) return; // already done (the job may run twice)
   const { key, sha256 } = await storeDocument(type, refId);
   // Only if still empty: a send may have frozen its copy while this job waited.
-  await (Model as typeof InvoiceModel).updateOne({ _id: refId, snapshot: null }, { $set: { snapshot: { key, sha256 } } });
+  await Model.updateOne({ _id: refId, snapshot: null }, { $set: { snapshot: { key, sha256 } } });
 });

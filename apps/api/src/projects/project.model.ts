@@ -32,6 +32,9 @@ const milestoneSchema = new Schema({
   pct: { type: Number, default: null },
   amount: sen(),
   status: { type: String, enum: MILESTONE_STATUSES, default: "NOT_YET_DUE" },
+  paidAmount: senOrNull(), // mirrors its invoice's payments, so totals need no join
+  retention: { type: Boolean, default: false }, // held back for the defects period
+  dueDate: { type: Date, default: null }, // set for retention from the handover
   invoiceId: { type: ObjectId, default: null },
 });
 
@@ -59,6 +62,18 @@ const projectSchema = new Schema(
     stage: { type: String, enum: PROJECT_STAGES, default: "SITE_VISIT" },
     stageEnteredAt: { type: Date, default: () => new Date() },
     cancelReason: text(),
+    handoverAt: { type: Date, default: null },
+    defectsMonths: { type: Number, default: 6 },
+    // Who cancelled and when, and the stage to go back to on Reopen.
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: text(),
+    stageBeforeCancel: { type: String, enum: [...PROJECT_STAGES, null], default: null },
+    // The last automatic stage move, so the project can say why and offer Undo. Cleared by any later move.
+    stageAuto: {
+      type: new Schema({ from: String, to: String, cause: String, at: Date, enteredAt: Date }, { _id: false }),
+      default: null,
+    },
+    sstBps: { type: Number, default: null }, // this job's SST rate; null follows the firm's
     leadId: { type: ObjectId, default: null },
     assignees: { type: [assigneeSchema], default: [] },
     workItems: { type: [workItemSchema], default: [] },

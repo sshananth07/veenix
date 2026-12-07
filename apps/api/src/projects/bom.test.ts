@@ -38,7 +38,7 @@ describe("BOM", () => {
     const p = (await run(() => ProjectModel.findOne().lean()))!;
     const b = p.bomItems[0];
     await run(() => RfqModel.create([{ code: "RFQ-0001", projectId: p._id, bomItemId: b._id, quantity: "1 lot" }]));
-    await run(() => QuotationModel.create([{ code: "QT-2026-0001", revision: 1, projectId: p._id, status: "SUPERSEDED", lineItems: [{ bomItemId: b._id, workPackage: "Cabinets", bomCost: 1, markupPct: 0, clientPrice: 1 }] }]));
+    await run(() => QuotationModel.create([{ code: "QT-2026-0001", revision: 1, sstBps: 800, projectId: p._id, status: "SUPERSEDED", lineItems: [{ bomItemId: b._id, workPackage: "Cabinets", bomCost: 1, markupPct: 0, clientPrice: 1 }] }]));
     await run(() => bom.deleteBomItem(b._id));
     expect(await run(() => RfqModel.countDocuments({ bomItemId: b._id }))).toBe(0);
     expect((await run(() => QuotationModel.findOne({ code: "QT-2026-0001" }).lean()))!.lineItems[0].bomItemId).toBeNull();

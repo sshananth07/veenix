@@ -1,4 +1,5 @@
 import { sstOn, type Sen } from "./money";
+import { toDateInput } from "./time";
 
 type Line = {
   workItemName: string | null;
@@ -7,14 +8,21 @@ type Line = {
   seq: number;
 };
 
-export type QuotationTotals = { cost: Sen; subtotal: Sen; sst: Sen; total: Sen; profit: Sen; marginPct: number };
+export type QuotationTotals = { cost: Sen; subtotal: Sen; discount: Sen; sst: Sen; total: Sen; profit: Sen; marginPct: number };
 
-export function quotationTotals(lines: { bomCost: Sen; clientPrice: Sen }[], sstBps: number): QuotationTotals {
+/** The discount comes off the lines' subtotal before SST, so it lowers both the tax and the profit. */
+export function quotationTotals(lines: { bomCost: Sen; clientPrice: Sen }[], sstBps: number, discount: Sen = 0): QuotationTotals {
   const cost = lines.reduce((s, l) => s + l.bomCost, 0);
   const subtotal = lines.reduce((s, l) => s + l.clientPrice, 0);
-  const sst = sstOn(subtotal, sstBps);
-  const profit = subtotal - cost;
-  return { cost, subtotal, sst, total: subtotal + sst, profit, marginPct: subtotal > 0 ? (profit / subtotal) * 100 : 0 };
+  const net = subtotal - discount;
+  const sst = sstOn(net, sstBps);
+  const profit = net - cost;
+  return { cost, subtotal, discount, sst, total: net + sst, profit, marginPct: net > 0 ? (profit / net) * 100 : 0 };
+}
+
+/** Past its valid-until date (Malaysian calendar days): the day after the date it names. */
+export function quotationExpired(q: { validUntil: Date | string | null }, now: Date = new Date()): boolean {
+  return !!q.validUntil && toDateInput(q.validUntil) < toDateInput(now);
 }
 
 // Groups quotation lines under their work item, keeping the order in which
@@ -41,4 +49,10 @@ export function unitPrice(clientPrice: number, qty: number) {
 
 export function markupToMarginPct(markupPct: number) {
   return (markupPct / (100 + markupPct)) * 100;
+}
+
+/** A VO's amount is SST-inclusive, as it always has been: its price before SST plus SST at the contract's rate. */
+export function voAmount(price: Sen, sstBps: number) {
+  const sst = sstOn(price, sstBps);
+  return { sst, amount: price + sst };
 }

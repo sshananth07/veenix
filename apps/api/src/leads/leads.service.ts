@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import { composeAddress, hasStructuredAddress, type ConvertLeadInput, type LeadDetailDto, type LeadDto, type LeadInput, type LeadListDto, type LeadStatus } from "@veenix/shared";
-import { currentUser } from "../common/context";
+import { ctx, currentUser } from "../common/context";
 import { notFound, rule } from "../common/errors";
 import { plain } from "../common/plain";
 import { contains } from "../common/regex";
@@ -11,6 +11,7 @@ import { changed } from "../live/live";
 import { indexEntry } from "../search/search";
 import { LeadModel } from "./lead.model";
 import { ProjectModel } from "../projects/project.model";
+import { DesignConceptModel } from "../concepts/concept.model";
 
 const PAGE_SIZE = 10; // same as the old leads page
 const ADDRESS = ["addressLine1", "addressLine2", "addressLine3", "postcode", "city", "state"] as const;
@@ -25,11 +26,14 @@ export function indexProject(p: { _id: Types.ObjectId; name: string; code: strin
   changed({ kind: "project", projectId: String(p._id) });
 }
 
+// Open means still in play, as Home counts it: not converted, not lost.
+const OPEN_EXCLUDED = ["CONVERTED", "LOST"];
+
 @Injectable()
 export class LeadsService {
   async list(q: { view: "open" | "converted" | "all"; q?: string; source?: string; status?: LeadStatus; page: number }): Promise<LeadListDto> {
     const and: object[] = [];
-    if (q.view === "open") and.push({ status: { $ne: "CONVERTED" } });
+    if (q.view === "open") and.push({ status: { $nin: OPEN_EXCLUDED } });
     if (q.view === "converted") and.push({ status: "CONVERTED" });
     if (q.source) and.push({ source: q.source });
     if (q.status) and.push({ status: q.status });
@@ -37,7 +41,7 @@ export class LeadsService {
     const where = and.length ? { $and: and } : {};
 
     const [open, converted, all, total] = await Promise.all([
-      LeadModel.countDocuments({ status: { $ne: "CONVERTED" } }),
+      LeadModel.countDocuments({ status: { $nin: OPEN_EXCLUDED } }),
       LeadModel.countDocuments({ status: "CONVERTED" }),
       LeadModel.countDocuments(),
       LeadModel.countDocuments(where),
@@ -89,10 +93,25 @@ export class LeadsService {
   }
 
   async addActivity(id: Types.ObjectId, input: { note: string; author: string | null }) {
-    const u = currentUser();
-    const r = await LeadModel.updateOne({ _id: id }, { $push: { activities: { note: input.note, author: input.author ?? u.name, authorId: u.id } } });
+    // VeenBot has no signed-in session, so it passes the member's name; the id always comes from the request context.
+    const author = input.author ?? currentUser().name;
+    const activityId = new Types.ObjectId();
+    const r = await LeadModel.updateOne({ _id: id }, { $push: { activities: { _id: activityId, note: input.note, author, authorId: ctx().userId } } });
     if (r.matchedCount === 0) throw notFound("Lead");
     changed({ kind: "lead", id: String(id) });
+    return { activityId: String(activityId) };
+  }
+
+  /** Takes back one note, e.g. when VeenBot's change is undone. False when it's already gone. */
+  async removeActivity(id: Types.ObjectId, activityId: Types.ObjectId) {
+    // Matched on the note itself: the lead's updatedAt makes every $pull count as a modification.
+    const r = await LeadModel.updateOne({ _id: id, "activities._id": activityId }, { $pull: { activities: { _id: activityId } } });
+    if (r.matchedCount === 0) {
+      if (!(await LeadModel.exists({ _id: id }))) throw notFound("Lead");
+      return false;
+    }
+    changed({ kind: "lead", id: String(id) });
+    return true;
   }
 
   async convert(id: Types.ObjectId, input: ConvertLeadInput) {
@@ -132,6 +151,7 @@ export class LeadsService {
         leadId: lead._id,
       }]);
 
+      await DesignConceptModel.updateMany({ leadId: lead._id }, { $set: { projectId: project._id, leadId: null } });
       lead.set({ ...address, siteAddress, status: "CONVERTED" });
       lead.activities.push({ note: `Converted to project ${project.code}`, author: "System" });
       await lead.save();

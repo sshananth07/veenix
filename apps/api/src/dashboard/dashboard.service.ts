@@ -1,11 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import {
-  addDays, can, daysBetween, formatDate, getAttention, LEAD_SOURCES, LEAD_STATUSES, mytStartOfDay, PRIORITY_ORDER, quotationReadiness, quotationTotals,
+  addDays, attentionOrder, can, daysBetween, formatDate, getAttention, jobProfit, LEAD_SOURCES, LEAD_STATUSES, milestoneCollected, mytStartOfDay, quotationReadiness, quotationTotals,
   type DashboardDto, type DashboardRowDto, type LeadStatus, type ReportsDto, type Role,
 } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
 import { LeadModel } from "../leads/lead.model";
-import { loadOrg } from "../orgs/org.model";
 import { buildCores } from "../projects/core";
 import { ProjectModel } from "../projects/project.model";
 import { PurchaseOrderModel } from "../procurement/purchase-order.model";
@@ -25,32 +24,33 @@ export class DashboardService {
     const today = mytStartOfDay(now);
 
     // ponytail: reads every open lead and active project per request; fine up to a few hundred each. Move to counting aggregations when an organization outgrows that.
-    const [leads, projects, completedProjects, signedRecently, org] = await Promise.all([
+    // Completed jobs stay in the attention list: retention, unpaid invoices and vendor bills come due after handover.
+    const [leads, liveProjects, signedRecently] = await Promise.all([
       can(ctx().role as Role, "lead:read") ? LeadModel.find().select("-activities").sort({ createdAt: -1 }).lean() : Promise.resolve([]),
-      ProjectModel.find({ stage: { $nin: ["COMPLETED", "CANCELLED"] } }).lean(),
-      ProjectModel.countDocuments({ stage: "COMPLETED" }),
-      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems").lean(),
-      loadOrg(),
+      ProjectModel.find({ stage: { $ne: "CANCELLED" } }).lean(),
+      QuotationModel.find({ status: "ACCEPTED", acceptedAt: { $gte: month } }).select("lineItems sstBps discount").lean(),
     ]);
-    const { cores } = await buildCores(projects);
+    const projects = liveProjects.filter((p) => p.stage !== "COMPLETED");
+    const completedProjects = liveProjects.length - projects.length;
+    const { cores } = await buildCores(liveProjects);
 
-    const openLeads = leads.filter((l) => l.status !== "CONVERTED");
+    const openLeads = leads.filter((l) => l.status !== "CONVERTED" && l.status !== "LOST");
     const contractValue = projects.reduce((s, p) => s + p.contractValue, 0);
-    const collected = projects.reduce((s, p) => s + p.milestones.filter((m) => m.status === "PAID").reduce((a, m) => a + m.amount, 0), 0);
+    const collected = projects.reduce((s, p) => s + p.milestones.reduce((a, m) => a + milestoneCollected(m), 0), 0);
 
     // Everything waiting on someone, across every active project and open lead.
     const rows: DashboardRowDto[] = [];
     for (const core of cores) {
       for (const a of getAttention(core, quotationReadiness(core.workItems, core.bomItems))) {
         rows.push({
-          key: `${core.id}-${a.title}-${rows.length}`, priority: a.priority, name: core.name, sub: core.code, place: place(core),
+          key: `${core.id}-${a.title}-${rows.length}`, priority: a.priority, money: a.money, name: core.name, sub: core.code, place: place(core),
           title: a.title, text: a.text, status: a.status, target: { kind: "project", id: core.id, tab: a.tab },
         });
       }
     }
     for (const l of openLeads) {
       const id = String(l._id);
-      const base = { name: l.name, sub: l.code, place: place(l), target: { kind: "lead" as const, id } };
+      const base = { name: l.name, sub: l.code, place: place(l), money: false, target: { kind: "lead" as const, id } };
       if (l.status === "NEW") {
         rows.push({ ...base, key: `lead-new-${id}`, priority: "medium", title: "New lead to contact", text: `Enquiry from ${l.source}. Contact them to qualify the job.`, status: "New" });
       }
@@ -62,7 +62,7 @@ export class DashboardService {
         }
       }
     }
-    rows.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+    rows.sort(attentionOrder);
 
     const leadCounts = Object.fromEntries(LEAD_STATUSES.map((s) => [s, leads.filter((l) => l.status === s).length])) as Record<LeadStatus, number>;
     return {
@@ -73,28 +73,26 @@ export class DashboardService {
         activeProjects: projects.length,
         newProjects7d: projects.filter((p) => p.createdAt >= week).length,
         contractValue,
-        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, org.sstBps).total, 0),
+        signedLast30d: signedRecently.reduce((s, q) => s + quotationTotals(q.lineItems, q.sstBps, q.discount).total, 0),
         collected,
         collectedPct: contractValue > 0 ? Math.round((collected / contractValue) * 100) : 0,
         quotedLeads: leadCounts.QUOTED,
         completedProjects,
       },
       leadCounts,
-      rows: rows.slice(0, 8),
-      rowsTotal: rows.length,
+      rows,
     };
   }
 
   /** Ports the old reports page's numbers. */
   async reports(): Promise<ReportsDto> {
-    const [leads, projects, vendors, pos, org] = await Promise.all([
+    const [leads, projects, vendors, pos] = await Promise.all([
       LeadModel.find().select("status source createdAt").lean(),
       ProjectModel.find().select("name contractValue leadId").lean(),
       VendorModel.find().select("name").lean(),
-      PurchaseOrderModel.find().select("vendorId amount status").lean(),
-      loadOrg(),
+      PurchaseOrderModel.find({ status: { $ne: "CANCELLED" } }).select("vendorId amount milestones.paidAmount").lean(),
     ]);
-    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems").lean();
+    const signed = await QuotationModel.find({ projectId: { $in: projects.map((p) => p._id) }, status: "ACCEPTED" }).select("projectId acceptedAt lineItems sstBps discount").lean();
     const signedByProject = new Map(signed.map((q) => [String(q.projectId), q]));
     const leadById = new Map(leads.map((l) => [String(l._id), l]));
 
@@ -120,11 +118,11 @@ export class DashboardService {
       .filter((s) => s.count > 0)
       .sort((a, b) => b.count - a.count);
 
-    const margins = signedProjects
-      .map((p) => {
-        const totals = quotationTotals(signedByProject.get(String(p._id))!.lineItems, org.sstBps);
-        return { id: String(p._id), name: p.name, cost: totals.cost, contract: totals.total, profit: totals.profit, marginPct: totals.marginPct };
-      })
+    // The same figure as each project's Overview: signed quote, signed VOs, awarded PO costs.
+    const { cores } = await buildCores(await ProjectModel.find({ _id: { $in: signedProjects.map((p) => p._id) } }).lean());
+    const margins = cores
+      .map((c) => ({ id: c.id, name: c.name, ...jobProfit(c)! }))
+      .map(({ id, name, contract, cost, profit, marginPct }) => ({ id, name, contract, cost, profit, marginPct }))
       .sort((a, b) => b.contract - a.contract)
       .slice(0, 8);
 
@@ -134,7 +132,7 @@ export class DashboardService {
         return {
           id: String(v._id), name: v.name, jobs: mine.length,
           committed: mine.reduce((s, po) => s + po.amount, 0),
-          paid: mine.reduce((s, po) => s + (po.status === "PAID" ? po.amount : 0), 0),
+          paid: mine.reduce((s, po) => s + po.milestones.reduce((a, m) => a + (m.paidAmount ?? 0), 0), 0),
         };
       })
       .filter((v) => v.committed > 0)

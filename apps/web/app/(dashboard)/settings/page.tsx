@@ -1,5 +1,5 @@
-import { Building2, CreditCard, Percent, ReceiptText, User } from "lucide-react";
-import { can, type EinvoiceSettingsDto, type InvitationDto, type MemberDto, type OrgDto } from "@veenix/shared";
+import { Bot, Building2, CreditCard, MessageCircle, Percent, ReceiptText, User } from "lucide-react";
+import { can, type AiUsageDto, type EinvoiceSettingsDto, type InvitationDto, type MemberDto, type OrgDto, type WhatsAppLinkDto } from "@veenix/shared";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import { EinvoiceSettingsDialog } from "@/components/settings/EinvoiceSettingsDialog";
@@ -8,6 +8,8 @@ import { MembersCard } from "@/components/settings/MembersCard";
 import { EditBankDetailsDialog } from "@/components/settings/EditBankDetailsDialog";
 import { EditLetterheadDialog } from "@/components/settings/EditLetterheadDialog";
 import { MarkupSettingsCard } from "@/components/settings/MarkupSettingsCard";
+import { TaxSettingsCard } from "@/components/settings/TaxSettingsCard";
+import { WhatsAppLink } from "@/components/settings/WhatsAppLink";
 
 export const dynamic = "force-dynamic";
 
@@ -16,19 +18,24 @@ const NAV = [
   { href: "#bank", label: "Bank Details", icon: CreditCard },
   { href: "#markup", label: "Default Markup", icon: Percent },
   { href: "#markup", label: "Minimum Markup", icon: Percent },
+  { href: "#tax", label: "Tax", icon: Percent },
   { href: "#einvoice", label: "E-invoicing", icon: ReceiptText },
   { href: "#users", label: "Users & Permissions", icon: User },
+  { href: "#whatsapp", label: "WhatsApp", icon: MessageCircle },
+  { href: "#ai-usage", label: "VeenBot usage", icon: Bot },
 ];
 
 export default async function SettingsPage() {
   const { role } = await requireOrg();
   const canManage = can(role, "member:manage");
   const canManageOrg = can(role, "org:manage");
-  const [settings, members, invitations, einvoice] = await Promise.all([
+  const [settings, members, invitations, einvoice, whatsapp, aiUsage] = await Promise.all([
     api<OrgDto>("/org"),
     canManage ? api<MemberDto[]>("/org/members") : [],
     canManage ? api<InvitationDto[]>("/org/invitations") : [],
     canManageOrg ? api<EinvoiceSettingsDto | null>("/org/einvoice") : null,
+    api<WhatsAppLinkDto>("/whatsapp/link"),
+    api<AiUsageDto>("/org/ai-usage"),
   ]);
 
   return (
@@ -38,8 +45,8 @@ export default async function SettingsPage() {
         <p className="mt-1 text-muted-foreground">Manage your company information and default settings.</p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-        <nav aria-label="Settings sections" className="h-fit rounded-xl border bg-card p-2 shadow-sm">
+      <div className="grid gap-5 @5xl:grid-cols-[220px_1fr]">
+        <nav aria-label="Settings sections" className="h-fit rounded-xl border bg-card p-2 shadow-xs">
           <ul className="space-y-1">
             {NAV.filter((item) => item.href !== "#einvoice" || canManageOrg).map((item, i) => (
               <li key={item.label + i}>
@@ -53,7 +60,7 @@ export default async function SettingsPage() {
         </nav>
 
         <div className="grid gap-5">
-          <section id="letterhead" className="grid gap-5 rounded-xl border bg-card p-5 shadow-sm md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+          <section id="letterhead" className="grid gap-5 rounded-xl border bg-card p-5 shadow-xs @3xl:grid-cols-[minmax(0,1fr)_auto] @3xl:items-start">
             <div>
               <div className="mb-3 flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 font-semibold">
@@ -87,7 +94,7 @@ export default async function SettingsPage() {
             </div>
           </section>
 
-          <section id="bank" className="rounded-xl border bg-card p-5 shadow-sm">
+          <section id="bank" className="rounded-xl border bg-card p-5 shadow-xs">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 font-semibold">
                 <CreditCard className="h-4 w-4 text-primary" />
@@ -107,8 +114,12 @@ export default async function SettingsPage() {
             <MarkupSettingsCard settings={settings} />
           </div>
 
+          <div id="tax">
+            <TaxSettingsCard sstBps={settings.sstBps} />
+          </div>
+
           {canManageOrg && (
-            <section id="einvoice" className="rounded-xl border bg-card p-5 shadow-sm">
+            <section id="einvoice" className="rounded-xl border bg-card p-5 shadow-xs">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 font-semibold">
                   <ReceiptText className="h-4 w-4 text-primary" />
@@ -133,6 +144,32 @@ export default async function SettingsPage() {
           )}
 
           {canManage && <MembersCard members={members} invitations={invitations} />}
+
+          <WhatsAppLink link={whatsapp} />
+
+          <section id="ai-usage" className="rounded-xl border bg-card p-5 shadow-xs">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold">
+              <Bot className="h-4 w-4 text-primary" />
+              VeenBot usage
+            </h2>
+            <p className="text-sm font-medium">VeenBot usage this month: {aiUsage.pct}%</p>
+            <div
+              role="meter"
+              aria-label="VeenBot usage this month"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(aiUsage.pct, 100)}
+              className="mt-2 h-2 max-w-md overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className={aiUsage.pct >= 100 ? "h-full bg-destructive" : aiUsage.pct >= 80 ? "h-full bg-amber-500" : "h-full bg-primary"}
+                style={{ width: `${Math.min(aiUsage.pct, 100)}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Your monthly VeenBot allowance, set by the Veenix team. At 100%, VeenBot pauses until the 1st of next month. Owners are emailed at 80%.
+            </p>
+          </section>
         </div>
       </div>
     </div>

@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 
 type Search = { q?: string; trade?: string; status?: string };
 
-export default async function VendorsPage({ searchParams }: { searchParams: Search }) {
+export default async function VendorsPage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   // The API query is strict: only send what is set and valid.
   const params = new URLSearchParams();
   if (searchParams.q?.trim()) params.set("q", searchParams.q.trim());
@@ -33,7 +34,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Sear
         <VendorFormDialog />
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         {vendors.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-16 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -57,9 +58,9 @@ export default async function VendorsPage({ searchParams }: { searchParams: Sear
               </thead>
               <tbody className="divide-y">
                 {vendors.map((v) => {
-                  const activePOs = v.purchaseOrders.filter((po) => po.status !== "PAID").length;
+                  const activePOs = v.purchaseOrders.filter((po) => po.status === "ISSUED").length;
                   return (
-                    <tr key={v.id} className="transition-colors hover:bg-muted/30">
+                    <tr key={v.id} data-record={`vendor:${v.id}`} className="transition-colors hover:bg-muted/30">
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">

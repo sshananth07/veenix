@@ -3,15 +3,19 @@
 import { useState, useTransition } from "react";
 import { AlertCircle } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { useCan } from "@/components/RoleGate";
+import type { Permission } from "@veenix/shared";
 
 export function ActionButton({
   action,
   pendingLabel,
   children,
+  perm,
   ...props
-}: ButtonProps & { action: () => Promise<unknown>; pendingLabel?: string }) {
+}: ButtonProps & { action: () => Promise<unknown>; pendingLabel?: string; /** Hidden from roles without it. */ perm?: Permission }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  if (!useCan(perm)) return null;
   return (
     <>
       <Button

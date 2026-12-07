@@ -6,10 +6,10 @@ import { Input } from "@/components/ui/input";
 import { TERM_TEMPLATES, allocate, type TermRow } from "@/lib/paymentTerms";
 import { cn, formatCurrency } from "@/lib/utils";
 
-export type TermFormRow = { name: string; trigger: string; pct: string };
+export type TermFormRow = { name: string; trigger: string; pct: string; retention?: boolean };
 
 export const emptyTerm = (): TermFormRow => ({ name: "", trigger: "", pct: "" });
-export const toFormRows = (rows: TermRow[]): TermFormRow[] => rows.map((r) => ({ name: r.name, trigger: r.trigger, pct: String(r.pct) }));
+export const toFormRows = (rows: TermRow[]): TermFormRow[] => rows.map((r) => ({ name: r.name, trigger: r.trigger, pct: String(r.pct), retention: !!r.retention }));
 export const termsSum = (rows: TermFormRow[]) => rows.reduce((s, r) => s + (Number(r.pct) || 0), 0);
 
 // Rows of "what triggers the payment" and its share of the contract sum.
@@ -57,6 +57,7 @@ export function TermsEditor({
         </div>
         {rows.map((row, i) => (
           <div key={i} className="grid grid-cols-[1fr_76px_32px] items-center gap-2 sm:grid-cols-[1fr_1.4fr_76px_104px_32px]">
+            <input type="hidden" name="termRetention" value={row.retention ? "1" : ""} />
             <Input
               name="termName"
               aria-label={`Payment ${i + 1} name`}

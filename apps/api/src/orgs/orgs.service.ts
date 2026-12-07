@@ -3,12 +3,14 @@ import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import type { InvitationDto, MeDto, MemberDto, OrgDto, Role } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
-import { forbidden, notFound, rule } from "../common/errors";
+import { forbidden, notFound, orgInactive, rule } from "../common/errors";
 import { tx } from "../common/tx";
+import { viewAsOf } from "../auth/view-as";
 import { audit } from "../audit/audit";
 import { env } from "../config/env";
 import { queueMail } from "../mail/mail";
 import { UserModel } from "../users/user.model";
+import { claim, downloadUrl, removeObject } from "../storage/storage";
 import { OrgModel, type Org } from "./org.model";
 import { MembershipModel } from "./membership.model";
 import { InvitationModel } from "./invitation.model";
@@ -30,16 +32,32 @@ export class OrgsService {
   async me(): Promise<MeDto> {
     const u = currentUser();
     const memberships = await MembershipModel.find({ userId: u.id, status: "active" }).lean();
-    const orgs = await OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) }, status: "active" }).lean();
+    const [orgs, stored] = await Promise.all([
+      OrgModel.find({ _id: { $in: memberships.map((m) => m.orgId) } }).lean(),
+      UserModel.findById(u.id).select("avatarKey").lean(),
+    ]);
+    const avatarUrl = stored?.avatarKey ? await downloadUrl(stored.avatarKey, "avatar", true, 3_600) : null;
     return {
-      user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole },
-      memberships: orgs.map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
+      viewAs: u.platformRole === "superadmin" ? await viewAsOf(u.id) : null,
+      user: { id: String(u.id), name: u.name, email: u.email, platformRole: u.platformRole, avatarUrl },
+      memberships: orgs.filter((o) => o.status === "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName, role: memberships.find((m) => m.orgId.equals(o._id))!.role as Role })),
+      inactiveOrgs: orgs.filter((o) => o.status !== "active").map((o) => ({ orgId: String(o._id), companyName: o.companyName })),
     };
+  }
+
+  /** Sets or removes the signed-in user's profile photo; the old one is deleted from storage. */
+  async setAvatar(ref: { key: string; name: string } | null) {
+    const u = currentUser();
+    const avatarKey = ref ? (await claim(ref, "avatars")).path : null;
+    const before = await UserModel.findOneAndUpdate({ _id: u.id }, { $set: { avatarKey } }).select("avatarKey").lean();
+    if (before?.avatarKey && before.avatarKey !== avatarKey) await removeObject(before.avatarKey);
+    return this.me();
   }
 
   async create(input: { companyName: string }) {
     const u = currentUser();
-    if (env.SIGNUP_MODE === "invite_only" && u.platformRole !== "superadmin") throw forbidden("New organizations are created by the platform administrator");
+    // Invite-only: firms are onboarded from the platform, so even the superadmin doesn't become a member this way.
+    if (env.SIGNUP_MODE === "invite_only") throw forbidden("New organizations are created by the platform administrator");
     const orgId = new Types.ObjectId();
     await OrgModel.create([{ _id: orgId, companyName: input.companyName, createdBy: u.id }]);
     await MembershipModel.create([{ orgId, userId: u.id, role: "owner" }]);
@@ -94,28 +112,8 @@ export class OrgsService {
   }
 
   async invite(input: { email: string; role: Role }) {
-    return tx(async () => {
-      const c = ctx();
-      if (input.role === "owner" && c.role !== "owner") throw forbidden("Only an owner can grant or remove the owner role");
-      const token = randomBytes(32).toString("base64url");
-      const [inv] = await InvitationModel.create([{
-        orgId: c.orgId, email: input.email, role: input.role, tokenHash: sha256(token),
-        expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000), invitedBy: c.userId,
-      }]);
-      const link = `${env.WEB_ORIGIN}/invite/${token}`;
-      const org = await OrgModel.findById(c.orgId).lean();
-      await queueMail({
-        to: input.email,
-        subject: `You're invited to ${org!.companyName} on Veenix`,
-        text: `You've been invited to join ${org!.companyName} on Veenix.
-
-Accept the invitation: ${link}
-
-The link works once and expires in ${INVITE_DAYS} days.`,
-      });
-      await audit("member.invited", "invitation", inv._id, { email: input.email, role: input.role });
-      return { id: String(inv._id), link: env.NODE_ENV === "production" ? undefined : link };
-    });
+    if (input.role === "owner" && ctx().role !== "owner") throw forbidden("Only an owner can grant or remove the owner role");
+    return createInvitation(input.email, input.role);
   }
 
   async invitations(): Promise<InvitationDto[]> {
@@ -133,6 +131,7 @@ The link works once and expires in ${INVITE_DAYS} days.`,
     const u = currentUser();
     const inv = await InvitationModel.findOne({ tokenHash: sha256(token), acceptedAt: null, revokedAt: null }).lean();
     if (!inv || inv.expiresAt < new Date()) throw rule("This invitation has expired or was already used");
+    if (await OrgModel.exists({ _id: inv.orgId, status: { $ne: "active" } })) throw orgInactive();
     if (inv.email !== u.email.toLowerCase()) throw rule("This invitation was sent to another email address");
     await MembershipModel.updateOne(
       { orgId: inv.orgId, userId: u.id },
@@ -142,4 +141,29 @@ The link works once and expires in ${INVITE_DAYS} days.`,
     await InvitationModel.updateOne({ _id: inv._id }, { $set: { acceptedAt: new Date() } });
     return { orgId: String(inv.orgId) };
   }
+}
+
+/** Creates an invitation in the current organization, emails the link and audits it. Also used by the platform to invite a new firm's owner. */
+export async function createInvitation(email: string, role: Role) {
+  return tx(async () => {
+    const c = ctx();
+    const token = randomBytes(32).toString("base64url");
+    const [inv] = await InvitationModel.create([{
+      orgId: c.orgId, email, role, tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000), invitedBy: c.userId,
+    }]);
+    const link = `${env.WEB_ORIGIN}/invite/${token}`;
+    const org = await OrgModel.findById(c.orgId).lean();
+    await queueMail({
+      to: email,
+      subject: `You're invited to ${org!.companyName} on Veenix`,
+      text: `You've been invited to join ${org!.companyName} on Veenix.
+
+Accept the invitation: ${link}
+
+The link works once and expires in ${INVITE_DAYS} days.`,
+    });
+    await audit("member.invited", "invitation", inv._id, { email, role });
+    return { id: String(inv._id), link: env.NODE_ENV === "production" ? undefined : link };
+  });
 }

@@ -15,6 +15,17 @@ export function mytStartOfDay(d: Date = new Date()): Date {
   return new Date(local.getTime() - OFFSET_MS);
 }
 
+/** "YYYY-MM" of the Malaysian calendar month containing `d`. */
+export function mytMonth(d: Date = new Date()): string {
+  return toDateInput(d).slice(0, 7);
+}
+
+/** The UTC instant at which the Malaysian calendar month containing `d` began. */
+export function mytStartOfMonth(d: Date = new Date()): Date {
+  const [y, m] = mytMonth(d).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1) - OFFSET_MS);
+}
+
 export function addDays(d: Date, days: number): Date {
   return new Date(d.getTime() + days * DAY_MS);
 }
@@ -28,4 +39,13 @@ export function toDateInput(value: Date | string | null | undefined): string {
 
 export function daysBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY_MS);
+}
+
+/** The same Malaysian calendar day `months` later (the month's last day when it's shorter), as a date-input day. */
+export function addMonths(d: Date, months: number): Date {
+  const [y, m, day] = toDateInput(d).split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, last));
+  return target;
 }

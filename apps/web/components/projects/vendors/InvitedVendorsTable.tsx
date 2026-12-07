@@ -21,7 +21,7 @@ export const warrantyLabel = (months: number) => {
 // package, one row per invited vendor.
 export function InvitedVendorsTable({ items, vendors }: { items: { bom: Bom; rfq: Rfq }[]; vendors: Vendor[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
+    <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
       <table className="w-full min-w-[1080px] text-sm">
         <thead>
           <tr className="border-b bg-muted/30 text-left text-xs font-medium text-muted-foreground">
@@ -97,13 +97,15 @@ export function InvitedVendorsTable({ items, vendors }: { items: { bom: Bom; rfq
                     )}
                   </td>
                   <td className="px-3 py-3.5">
-                    <Button size="sm" variant="outline" asChild>
-                      <a href={`/api/documents/rfq/${rfq.id}?vendorId=${q.vendorId}&download=1`} title={`Download the RFQ addressed to ${q.vendor.name}`}>
-                        <Download className="h-3.5 w-3.5" />
-                        RFQ PDF
-                      </a>
-                    </Button>
-                    <SendDocumentButtons type="rfq" id={rfq.id} defaultEmail={q.vendor.email} defaultPhone={q.vendor.phone} />
+                    <div className="flex items-center gap-1.5">
+                      <Button size="sm" variant="outline" asChild>
+                        <a href={`/api/documents/rfq/${rfq.id}?vendorId=${q.vendorId}&download=1`} title={`Download the RFQ addressed to ${q.vendor.name}`}>
+                          <Download className="h-3.5 w-3.5" />
+                          RFQ PDF
+                        </a>
+                      </Button>
+                      <SendDocumentButtons type="rfq" id={rfq.id} defaultEmail={q.vendor.email} defaultPhone={q.vendor.phone} small />
+                    </div>
                   </td>
                   <td className="px-3 py-3.5">
                     {q.receivedAt ? (
@@ -171,6 +173,7 @@ export function InvitedVendorsTable({ items, vendors }: { items: { bom: Bom; rfq
                         <>
                           <QuoteReceivedDialog quote={q} vendorName={q.vendor.name} trigger={<Button size="sm" variant="outline">Quote received</Button>} />
                           <FormDialog
+                            perm="procurement:write"
                             destructive
                             title={`Remove ${q.vendor.name}?`}
                             description="They will no longer be asked to quote on this package."

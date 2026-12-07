@@ -34,13 +34,13 @@ export function PackageSummaryCard({
     { label: "Request quotes", done: quotes.length > 0, meta: quotes.length ? `${quotes.length} asked` : "" },
     { label: "Quotes in", done: received > 0 || !!po, meta: quotes.length ? `${received} of ${quotes.length}` : "" },
     { label: "PO issued", done: !!po, meta: po ? po.code : "" },
-    { label: "Paid", done: stage === "DONE", meta: "" },
+    { label: stage === "DONE" ? "Paid" : "Paying", done: stage === "DONE", meta: "" },
   ];
   const currentIndex = steps.findIndex((s) => !s.done);
   const target = po || quotes.length > 0 ? `#pkg-${bom.id}` : null;
 
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-sm">
+    <article className="flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs">
       <div className="flex items-start gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Package className="h-5 w-5" />

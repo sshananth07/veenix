@@ -5,6 +5,8 @@ import { audit } from "../audit/audit";
 import { changed } from "../live/live";
 import { claim, removeObject } from "../storage/storage";
 import { OrgModel, loadOrg } from "./org.model";
+import { ProjectModel } from "../projects/project.model";
+import { QuotationModel } from "../quotations/quotation.model";
 import { toOrgDto } from "./orgs.service";
 
 type Letterhead = { companyName: string; companyReg: string; companyAddress: string; companyPhone: string; logo: { key: string; name: string } | "remove" | null };
@@ -34,5 +36,10 @@ export class SettingsService {
 
   bank = (input: { bankName: string; bankAccountName: string; bankAccount: string; swiftCode: string | null }) => this.set("org.bank_changed", input);
   pricing = (input: { defaultMarkupPct: number; minMarkupPct: number }) => this.set("org.pricing_changed", input);
-  tax = (input: { sstBps: number }) => this.set("org.tax_changed", input);
+  async tax(input: { sstBps: number }) {
+    await this.set("org.tax_changed", input);
+    // Open drafts on jobs that follow the firm rate follow it too; sent versions keep the rate they were sent at.
+    const followers = await ProjectModel.find({ sstBps: null }).select("_id").lean();
+    await QuotationModel.updateMany({ status: "DRAFT", projectId: { $in: followers.map((p) => p._id) } }, { $set: { sstBps: input.sstBps } });
+  }
 }

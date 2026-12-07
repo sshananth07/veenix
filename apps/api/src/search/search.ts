@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { can, type Role, type SearchResultDto } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { afterCommit } from "../common/tx";
@@ -19,6 +19,36 @@ export const SEARCH_INDEX_DEFINITION = {
     },
   },
 };
+
+/** Whether `actual` has every value `expected` names. Atlas adds its own defaults to a stored definition and reorders arrays. */
+const covers = (actual: unknown, expected: unknown): boolean => {
+  if (Array.isArray(expected)) return Array.isArray(actual) && expected.every((e) => actual.some((a) => covers(a, e)));
+  if (expected !== null && typeof expected === "object") {
+    return actual !== null && typeof actual === "object" && Object.entries(expected).every(([k, v]) => covers((actual as Record<string, unknown>)[k], v));
+  }
+  return actual === expected;
+};
+
+/**
+ * Creates the index when it's missing, and updates it only when the definition changed (an update re-indexes every
+ * entry). With wait, returns once it answers queries (new indexes take a few seconds to build).
+ */
+export async function ensureSearchIndex(wait = false): Promise<"created" | "updated" | null> {
+  const coll = mongoose.connection.collection("search_entries");
+  if (!(await mongoose.connection.db!.listCollections({ name: "search_entries" }).hasNext())) await mongoose.connection.createCollection("search_entries");
+  const [current] = (await coll.listSearchIndexes("search_entries").toArray()) as { latestDefinition?: unknown }[];
+  const change = !current ? "created" : covers(current.latestDefinition, SEARCH_INDEX_DEFINITION) ? null : "updated";
+  if (change === "created") await coll.createSearchIndex({ name: "search_entries", definition: SEARCH_INDEX_DEFINITION });
+  if (change === "updated") await coll.updateSearchIndex("search_entries", SEARCH_INDEX_DEFINITION);
+  if (!wait) return change;
+  const end = Date.now() + 120_000;
+  while (Date.now() < end) {
+    const [idx] = await coll.listSearchIndexes("search_entries").toArray();
+    if ((idx as { queryable?: boolean } | undefined)?.queryable) return change;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("The search index didn't become queryable within 2 minutes");
+}
 
 type Entry = { kind: SearchKind; refId: Types.ObjectId; projectId: Types.ObjectId | null; title: string; subtitle: string; keywords?: string };
 

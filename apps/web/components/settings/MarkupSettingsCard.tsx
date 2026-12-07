@@ -17,7 +17,7 @@ export function MarkupSettingsCard({ settings }: { settings: { defaultMarkupPct:
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   return (
-    <section className="rounded-xl border bg-card p-5 shadow-sm">
+    <section className="rounded-xl border bg-card p-5 shadow-xs">
       <h2 className="mb-4 flex items-center gap-2 font-semibold">
         <Percent className="h-4 w-4 text-primary" />
         Markup settings
@@ -32,7 +32,7 @@ export function MarkupSettingsCard({ settings }: { settings: { defaultMarkupPct:
         className="grid gap-5"
       >
         <PctField id="defaultMarkupPct" label="Default markup (%)" value={defaultPct} onChange={setDefaultPct} hint="Applied to every line when a quotation is first created." />
-        <PctField id="minMarkupPct" label="Minimum markup (%)" value={minPct} onChange={setMinPct} hint="Applied when project margin is below minimum." />
+        <PctField id="minMarkupPct" label="Minimum markup (%)" value={minPct} onChange={setMinPct} hint="Quotation lines below this markup are flagged." />
 
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={pending}>

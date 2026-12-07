@@ -21,6 +21,16 @@ export function VariationOrdersTab({ project }: { project: ProjectDetail }) {
   }
 
   const workItemName = new Map(project.workItems.map((w) => [w.id, w.name]));
+  const form = {
+    projectId: project.id,
+    projectName: project.name,
+    clientName: project.clientName,
+    clientEmail: project.clientEmail,
+    clientPhone: project.clientPhone,
+    defaultMarkupPct: project.pricing.defaultMarkupPct,
+    sstBps: signed.sstBps,
+    bomItems: project.bomItems.map((b) => ({ id: b.id, workPackage: b.workPackage, workItemName: b.workItemId ? (workItemName.get(b.workItemId) ?? null) : null })),
+  };
 
   return (
     <div className="space-y-4">
@@ -31,18 +41,10 @@ export function VariationOrdersTab({ project }: { project: ProjectDetail }) {
             Extra scope after {signed.code} Rev {signed.revision} was signed. Each one is priced, signed and dated before work changes.
           </p>
         </div>
-        <NewVoDialog
-          projectId={project.id}
-          projectName={project.name}
-          bomItems={project.bomItems.map((b) => ({
-            id: b.id,
-            workPackage: b.workPackage,
-            workItemName: b.workItemId ? (workItemName.get(b.workItemId) ?? null) : null,
-          }))}
-        />
+        <NewVoDialog {...form} />
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
@@ -71,6 +73,7 @@ export function VariationOrdersTab({ project }: { project: ProjectDetail }) {
                   <td className="px-5 py-3 text-right">
                     <VoDetailDrawer
                       vo={vo}
+                      form={form}
                       trigger={
                         <button className="text-sm font-medium text-primary hover:underline">View</button>
                       }
