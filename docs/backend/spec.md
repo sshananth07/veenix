@@ -412,6 +412,6 @@ Roles, per membership: `owner`, `admin`, `sales`, `project_manager`, `site_staff
 | Redis | `valkey/valkey:8` | Upstash (Vercel Marketplace) |
 | Storage | `chrislusf/seaweedfs` S3 gateway on 8333 | Cloudflare R2 |
 | Email | `axllent/mailpit` (SMTP 1025, UI 8025) | Marketplace SMTP provider |
-| Cron | manual `curl` | Vercel Cron (daily on Hobby) |
+| Cron | manual `curl` | Vercel Cron, per minute (Pro; Hobby allows only daily, which delays reminders) |
 
 Vercel **Hobby is for non-commercial use** under Vercel's terms. Move to Pro before onboarding paying customers.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { OrgModel } from "../orgs/org.model";
 import { ProjectModel } from "../projects/project.model";
@@ -13,8 +13,8 @@ describe("ensureSearchReady", () => {
     await asOrg(org, () => ProjectModel.create([{ code: "PRJ-S-1", name: "Findable kitchen", clientName: "C" }]));
 
     expect(await ensureSearchReady()).toEqual(["search index created", "search entries rebuilt for 1 organisation(s)"]);
-    await new Promise((r) => setTimeout(r, 300)); // entries are written after commit, in the background
-    expect(await mongoose.connection.collection("search_entries").countDocuments({ title: "Findable kitchen" })).toBe(1);
+    // Entries are written after commit, in the background: wait for them rather than a fixed time (slow under the full suite).
+    await vi.waitFor(async () => expect(await mongoose.connection.collection("search_entries").countDocuments({ title: "Findable kitchen" })).toBe(1), { timeout: 5000 });
 
     // Every startup and cron run calls it: an unchanged index isn't updated (that would re-index everything).
     expect(await ensureSearchReady()).toEqual([]);

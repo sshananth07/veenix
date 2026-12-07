@@ -29,7 +29,7 @@
     "ioredis": "^6.0.0",
     "jose": "^6.2.13",
     "mammoth": "^1.13.0",
-    "mongoose": "^8.24.7",
+    "mongoose": "^8.24.10",
     "nestjs-cls": "^7.0.1",
     "node-forge": "^1.4.3",
     "nodemailer": "^10.2.1",
