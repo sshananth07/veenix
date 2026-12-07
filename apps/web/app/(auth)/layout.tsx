@@ -22,8 +22,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="flex flex-1 items-center py-12">
           <div className="mx-auto w-full max-w-md lg:mx-0 [&_input]:h-11 [&_input]:bg-white [&_input]:text-base sm:[&_input]:text-sm">{children}</div>
         </div>
-        <footer className="text-xs text-muted-foreground">
-          <Link href="/credits" className="underline-offset-4 hover:text-foreground hover:underline">Credits</Link>
+        <footer className="flex gap-4 text-xs text-muted-foreground [&_a]:underline-offset-4 hover:[&_a]:text-foreground hover:[&_a]:underline">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+          <Link href="/credits">Credits</Link>
         </footer>
       </div>
       <SiteScene />
