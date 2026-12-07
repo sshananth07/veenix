@@ -3,5 +3,5 @@
     "sin1"
   ],
   "buildCommand": "pnpm --filter @veenix/shared build && next build",
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
+  "ignoreCommand": "bash ../../scripts/vercel-only-production.sh"
 }

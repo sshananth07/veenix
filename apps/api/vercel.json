@@ -9,5 +9,5 @@
       "schedule": "0 0 * * *"
     }
   ],
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != production ]"
+  "ignoreCommand": "bash ../../scripts/vercel-only-production.sh"
 }
