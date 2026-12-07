@@ -71,6 +71,9 @@ importers:
       openai:
         specifier: ^7.47.0
         version: 7.47.0(@aws-sdk/credential-provider-node@3.972.88)(@smithy/signature-v4@5.7.4)(zod@4.6.7)
+      pdfkit:
+        specifier: 0.20.1
+        version: 0.20.1
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import { renderToBuffer } from "@react-pdf/renderer";
+import "./pdf-fonts";
 import QRCode from "qrcode";
 import { notFound } from "../common/errors";
 import { findSub } from "../common/fields";

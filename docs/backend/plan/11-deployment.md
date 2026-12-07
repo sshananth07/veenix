@@ -70,6 +70,7 @@
     | Variable | Production value |
     |---|---|
     | `NODE_ENV` | `production` |
+    | `NODE_OPTIONS` | `--experimental-require-module`: Vercel's runtime doesn't `require()` ES modules by default (Node 24 locally does), and `jose` and `@react-pdf/renderer` are ESM-only. Without it the API crashes on start with `ERR_REQUIRE_ESM`. |
     | `WEB_ORIGIN` | `https://<web domain>` |
     | `AUTH_JWKS_URL` | `https://<web domain>/api/auth/jwks` |
     | `AUTH_ISSUER` | `https://<web domain>` |
