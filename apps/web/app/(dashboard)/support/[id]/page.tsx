@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Paperclip } from "lucide-react";
 import type { TicketDto } from "@veenix/shared";
 import { replyToTicket } from "@/actions/tickets";
 import { FormDialog } from "@/components/FormDialog";
@@ -38,12 +38,26 @@ export default async function TicketPage(props: { params: Promise<{ id: string }
               <span>{formatDateTime(m.at)}</span>
             </div>
             <p className="whitespace-pre-wrap text-sm">{m.body}</p>
+            {m.attachments.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {m.attachments.map((f) => (
+                  <li key={f.url}>
+                    <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs hover:border-primary/40 hover:text-primary">
+                      <Paperclip aria-hidden className="h-3 w-3 shrink-0" /><span className="truncate">{f.name}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ol>
-      <FormDialog trigger={<Button>Reply</Button>} title={`Reply on ${t.number}`} submitLabel="Send" pendingLabel="Sending..." action={replyToTicket.bind(null, t.id)}>
+      <FormDialog trigger={<Button>Reply</Button>} title={`Reply on ${t.number}`} submitLabel="Send" pendingLabel="Sending..." uploadPurpose="files" action={replyToTicket.bind(null, t.id)}>
         <Field label="Your reply" htmlFor="body" required>
           <Textarea id="body" name="body" rows={5} required maxLength={4000} />
+        </Field>
+        <Field label="Attach files (optional)" htmlFor="files">
+          <input id="files" name="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium" />
         </Field>
       </FormDialog>
     </div>

@@ -3,9 +3,9 @@ import { MAX_UPLOAD_BYTES, type UploadPurpose } from "@veenix/shared";
 import { presignUpload } from "@/actions/session";
 
 /** Sends the file straight to storage (past Vercel's 4.5 MB request limit) and returns its key for the form. */
-export async function uploadFile(file: File, purpose: UploadPurpose) {
+export async function uploadFile(file: File, purpose: UploadPurpose, presign: typeof presignUpload = presignUpload) {
   if (file.size > MAX_UPLOAD_BYTES) throw new Error(`"${file.name}" is larger than 10 MB`);
-  const { key, url, contentType } = await presignUpload({ purpose, filename: file.name, contentType: file.type, size: file.size });
+  const { key, url, contentType } = await presign({ purpose, filename: file.name, contentType: file.type, size: file.size });
   const put = await fetch(url, { method: "PUT", body: file, headers: { "content-type": contentType } });
   if (!put.ok) throw new Error(`Could not upload "${file.name}". Try again.`);
   return { key, name: file.name.slice(0, 120) };

@@ -30,8 +30,8 @@ async function author() {
 const firstLine = (s: string) => s.split("\n")[0].slice(0, 120);
 
 type Ref = { key: string; name: string };
-const event = (type: TicketEventDto["type"], u: { id: unknown; name: string }, from: string | null, to: string | null) =>
-  ({ type, at: new Date(), actorId: u.id, actorName: u.name, from, to });
+const event = (type: TicketEventDto["type"], u: { id: unknown; name: string }, from: string | null, to: string | null, at = new Date()) =>
+  ({ type, at, actorId: u.id, actorName: u.name, from, to });
 const links = (files: Ref[] | undefined): Promise<TicketAttachmentDto[]> =>
   Promise.all((files ?? []).map(async (f) => ({ name: f.name, url: await downloadUrl(f.key, f.name) })));
 /** Keeps only files the sender really uploaded, stored under the firm's folder. */
@@ -110,11 +110,11 @@ export class TicketsService {
 
   /** A firm member's reply. Anything not already open goes back to open: the firm is waiting on Veenix again. */
   async reply(id: Types.ObjectId | string, body: string, files: Ref[] = []) {
-    const u = await author(), text = body.trim(), attachments = await claimAll(files);
+    const u = await author(), text = body.trim(), attachments = await claimAll(files), at = new Date();
     await tx(async () => {
       const t = await this.load(id);
       await TicketModel.updateOne({ _id: id }, {
-        $push: { messages: { side: "firm", authorId: u.id, authorName: u.name, body: text, attachments }, ...(t.status !== "open" && { events: event("status", u, t.status, "open") }) },
+        $push: { messages: { side: "firm", authorId: u.id, authorName: u.name, body: text, attachments, at }, ...(t.status !== "open" && { events: event("status", u, t.status, "open", at) }) },
         $set: { status: "open" },
       });
       await this.tellOps(`Reply on ${t.number}`, t, text, u);
@@ -127,7 +127,7 @@ export class TicketsService {
    * The raiser is mailed even for a status-only change, so a resolved ticket never goes unnoticed.
    */
   async platformReply(id: Types.ObjectId | string, input: { body: string; status: "waiting" | "resolved"; attachments?: Ref[] }) {
-    const u = currentUser(), body = input.body.trim(), attachments = await claimAll(input.attachments ?? []);
+    const u = currentUser(), body = input.body.trim(), attachments = await claimAll(input.attachments ?? []), at = new Date();
     await tx(async () => {
       const t = await TicketModel.findById(id).lean();
       if (!t) throw notFound("Ticket");
@@ -135,8 +135,8 @@ export class TicketsService {
       await TicketModel.updateOne({ _id: id }, {
         $set: { status: input.status },
         $push: {
-          ...(body && { messages: { side: "platform", authorId: u.id, authorName: u.name, body, attachments } }),
-          ...(t.status !== input.status && { events: event("status", u, t.status, input.status) }),
+          ...(body && { messages: { side: "platform", authorId: u.id, authorName: u.name, body, attachments, at } }),
+          ...(t.status !== input.status && { events: event("status", u, t.status, input.status, at) }),
         },
       });
       const raiser = await UserModel.findById(t.raisedBy).select("email").lean();

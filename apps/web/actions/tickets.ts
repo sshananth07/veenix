@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { apiAction } from "@/lib/api";
 import { str, type ActionResult } from "@/lib/actionResult";
 
 export async function raiseTicket(formData: FormData): Promise<ActionResult> {
-  const r = await apiAction("/tickets", { method: "POST", body: { description: str(formData, "description"), page: str(formData, "page") } });
+  const r = await apiAction("/tickets", { method: "POST", body: { description: str(formData, "description"), page: str(formData, "page"), userAgent: (await headers()).get("user-agent") ?? "" } });
   revalidatePath("/support");
   return r;
 }
 
 export async function replyToTicket(id: string, formData: FormData): Promise<ActionResult> {
-  const r = await apiAction(`/tickets/${id}/messages`, { method: "POST", body: { body: str(formData, "body") } });
+  const r = await apiAction(`/tickets/${id}/messages`, { method: "POST", body: { body: str(formData, "body"), attachments: formData.getAll("filesKey").map((key, i) => ({ key: String(key), name: String(formData.getAll("filesName")[i] || "file") })) } });
   revalidatePath(`/support/${id}`);
   return r;
 }
