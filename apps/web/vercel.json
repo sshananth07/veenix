@@ -1,0 +1,4 @@
+{
+  "regions": ["sin1"],
+  "buildCommand": "pnpm --filter @veenix/shared build && next build"
+}

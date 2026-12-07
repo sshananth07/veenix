@@ -1,0 +1,5 @@
+{
+  "regions": ["sin1"],
+  "buildCommand": "pnpm --filter @veenix/shared build && pnpm --filter api build",
+  "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "0 0 * * *" }]
+}

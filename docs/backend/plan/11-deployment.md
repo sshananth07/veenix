@@ -62,14 +62,8 @@
 
 - [ ] **API project** (`veenix-api`):
   - Root directory `apps/api`, framework NestJS.
-  - Install command `pnpm install`.
-  - Build command `pnpm --filter @veenix/shared build && pnpm --filter api build`.
-  - ⚠ Verify in Vercel's NestJS guide that it runs `src/main.ts` as written in plan 03. If it expects an exported handler instead, export the app from `main.ts` as the guide shows; `createApp()` already exists for this.
-  - Add `apps/api/vercel.json`. **On Hobby the schedule must be daily**, or the deploy is refused:
-    ```json
-    { "regions": ["sin1"], "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "0 0 * * *" }] }
-    ```
-    On Pro, change it to `"* * * * *"`.
+  - Region, build command and cron are in `apps/api/vercel.json` (committed). Vercel runs `src/main.ts` with its `app.listen()` as written (checked 2026-12-07 against Vercel's NestJS docs).
+  - **On Hobby the cron schedule must be daily** (`0 0 * * *`), or the deploy is refused. On Pro, change it to `"* * * * *"`.
   - Set Max Duration to 800 s on Pro, or 300 s on Hobby (see Constraints).
   - Env (`apps/api/.env.example` lists every variable), mark every secret as Sensitive:
 
@@ -90,7 +84,7 @@
     | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER`, `STT_API_KEY` | empty, or from 11.1 |
 
 - [ ] **Web project** (`veenix-web`):
-  - Root directory `apps/web`, framework Next.js, region `sin1` (`apps/web/vercel.json`: `{ "regions": ["sin1"] }`).
+  - Root directory `apps/web`, framework Next.js. Region and build command are in `apps/web/vercel.json` (committed). The build must build `@veenix/shared` first: the web imports it from `dist`.
   - Env:
 
     | Variable | Production value |
