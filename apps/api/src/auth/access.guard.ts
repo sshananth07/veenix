@@ -7,7 +7,7 @@ import { IS_PUBLIC, NO_ORG, PERMISSIONS, PLATFORM, RATE_LIMIT } from "../common/
 import { AppError, forbidden, orgInactive, readOnly, unauthenticated } from "../common/errors";
 import { setCtx, setUser, type CurrentUser, type RequestContext } from "../common/context";
 import { redis } from "../common/redis";
-import { rateLimit } from "../common/rate-limit";
+import { userRateLimit } from "../common/rate-limit";
 import { verifyIdentity } from "./identity";
 import { userFor } from "../users/users";
 import { PlatformAuditModel } from "../platform/platform-audit.model";
@@ -40,7 +40,7 @@ export class AccessGuard implements CanActivate {
     if (!header.startsWith("Bearer ")) throw unauthenticated();
     const user = await userFor(await verifyIdentity(header.slice(7)));
     setUser(user);
-    await rateLimit(`u:${user.id}`, meta<number>(RATE_LIMIT) ?? 600);
+    await userRateLimit(user.id, `${context.getClass().name}.${context.getHandler().name}`, meta<number>(RATE_LIMIT));
 
     if (meta<boolean>(PLATFORM)) {
       if (user.platformRole !== "superadmin") throw forbidden("Platform administrators only");
