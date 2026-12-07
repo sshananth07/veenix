@@ -1,17 +1,23 @@
-# 11: Deployment (later; don't run yet)
+# 11: Deployment
 
-> Written down now so the earlier plans stay compatible with it. Start this only when you decide to go live. It needs the Vercel CLI (`npm i -g vercel`) and your own accounts. Nothing here is provisioned yet.
+> Start this only when you decide to go live. It needs the Vercel CLI (`npm i -g vercel`) and your own accounts. Nothing here is provisioned yet.
+>
+> **Updated 2026-12-07** for what was built after this plan was first written: the assistant (VeenBot) and room concepts, WhatsApp, the support desk and the operator console.
 
-**Goal:** the web app and the API on Vercel in Singapore, with MongoDB Atlas, Upstash Redis, Cloudflare R2 and an SMTP provider.
+**Goal:** the web app and the API on Vercel in Singapore, with MongoDB Atlas, Upstash Redis, Cloudflare R2, an SMTP provider and OpenAI.
 
 **Architecture:** two Vercel projects from the one repo (`apps/web`, `apps/api`), both in region `sin1`. Every service is wired by environment variables only; no code changes.
 
 **Spec:** [../spec.md](../spec.md) §19.
 
 ## Constraints to know first
-- **Vercel Hobby** is for non-commercial use. Move to **Pro** before onboarding paying customers. Pro also enables per-minute cron.
-- **Atlas M0 (free)** has no continuous backups. Use **M10 or above** before real customer data goes in (spec §19 backups).
-- **Hobby has no static outbound IPs,** so Atlas network access needs either the Atlas Vercel integration or `0.0.0.0/0` with a strong database password over TLS. Pro or Enterprise static IPs remove that.
+- **Vercel Pro before paying customers.**
+  - **Terms:** Hobby is for non-commercial use only.
+  - **Timing:** Hobby's cron runs only once a day, so a job runs when the next request arrives after it's due. That is late for task reminders (`assistant.reminder`), the morning summary (`assistant.morning`), email retries and room concepts, and they may not come at all on a quiet day. Pro's per-minute cron runs them on time.
+- **Function duration:** jobs run inside the request that started them (`waitUntil`). A high-quality concept render can take up to 5 minutes (`lockMs: 300_000` in `concepts.jobs.ts`), and an assistant turn with documents takes well over a minute. On Pro, set the API project's **Settings → Functions → Max Duration to 800 s**. The default of 300 s cuts off the slowest renders; the job lock then expires and the render is retried and charged again.
+- **Atlas M0 (free)** has no continuous backups. Use **M10 or above** before real customer data goes in (spec §19 backups). The app needs one Atlas Search index (`search_entries`), so M0 is fine for a trial.
+- **Static IPs:** Hobby has none, so Atlas network access needs either the Atlas Vercel integration or `0.0.0.0/0` with a strong database password over TLS. Pro or Enterprise static IPs remove that.
+- **Legal pages:** the app has no privacy notice or terms page yet. Add them before inviting customers, including the disclosure that platform operators can open a firm's account ("open in firm"). The Personal Data Protection Act (PDPA) requires a privacy notice.
 
 ---
 
@@ -34,9 +40,22 @@
     | `S3_FORCE_PATH_STYLE` | `true` |
     | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | from the token |
 
+  - **Set the bucket's CORS policy in the Cloudflare dashboard** (bucket → Settings → CORS policy). The Object Read & Write token can't set it, so `pnpm storage:init` only logs "Bucket CORS not set". Without the policy every browser upload fails.
+    ```json
+    [{ "AllowedOrigins": ["https://<web domain>"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3000 }]
+    ```
 - [ ] **Email.**
   - Add an SMTP-capable provider from the Vercel Marketplace (messaging category) and verify your sending domain (SPF and DKIM records).
   - Set `SMTP_URL`, e.g. `smtps://<user>:<password>@<host>:465`, and `MAIL_FROM="Veenix <no-reply@yourdomain.my>"`.
+- [ ] **OpenAI** (VeenBot, document reading and room concepts).
+  - Create a project key as `OPENAI_API_KEY`.
+  - Set a monthly budget limit on the OpenAI project.
+  - Without a key, the assistant is switched off and the rest of the app works.
+- [ ] **WhatsApp (optional at launch).**
+  - Leave the `WHATSAPP_*` variables empty to launch without it; the webhook then answers 503.
+  - To turn it on, set the Meta app's webhook to `https://<api domain>/v1/webhooks/whatsapp` with your `WHATSAPP_VERIFY_TOKEN`.
+  - The message templates must be approved in Meta before proactive messages work: `morning_summary`, `task_reminder` and `concept_ready` (bodies in `docs/backend/plan/15-copilot-proactive.md` and plan 16).
+- [ ] **Uptime monitor** on `https://<api domain>/v1/health`. It returns 503 when a required service is down. Any free monitor (UptimeRobot, Better Stack) will do.
 
 ### Task 11.2: Vercel projects and environment variables
 
@@ -45,34 +64,55 @@
   - Install command `pnpm install`.
   - Build command `pnpm --filter @veenix/shared build && pnpm --filter api build`.
   - ⚠ Verify in Vercel's NestJS guide that it runs `src/main.ts` as written in plan 03. If it expects an exported handler instead, export the app from `main.ts` as the guide shows; `createApp()` already exists for this.
-  - Add `apps/api/vercel.json`:
+  - Add `apps/api/vercel.json` (per-minute cron needs Pro):
     ```json
-    { "regions": ["sin1"], "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "0 0 * * *" }] }
+    { "regions": ["sin1"], "crons": [{ "path": "/v1/internal/jobs/run", "schedule": "* * * * *" }] }
     ```
-    Change the schedule to `"* * * * *"` on Pro.
-  - Env: everything in `apps/api/.env.example` with production values:
-    - `NODE_ENV=production`
-    - `WEB_ORIGIN=https://<web domain>`
-    - `AUTH_JWKS_URL=https://<web domain>/api/auth/jwks`
-    - `AUTH_ISSUER=https://<web domain>`
-    - new random `LIVE_TICKET_SECRET`, `CRON_SECRET` and `FIELD_ENCRYPTION_KEY`
-  - Mark every secret as Sensitive.
+  - Set Max Duration to 800 s (see Constraints).
+  - Env (`apps/api/.env.example` lists every variable), mark every secret as Sensitive:
+
+    | Variable | Production value |
+    |---|---|
+    | `NODE_ENV` | `production` |
+    | `WEB_ORIGIN` | `https://<web domain>` |
+    | `AUTH_JWKS_URL` | `https://<web domain>/api/auth/jwks` |
+    | `AUTH_ISSUER` | `https://<web domain>` |
+    | `AUTH_AUDIENCE` | `veenix-api` |
+    | `SIGNUP_MODE` | `open` |
+    | `LIVE_TICKET_SECRET`, `CRON_SECRET`, `FIELD_ENCRYPTION_KEY` | new random values (`openssl rand -base64 32`) |
+    | `MONGODB_URI`, `REDIS_URL`, `S3_*`, `SMTP_URL`, `MAIL_FROM` | from 11.1 |
+    | `OPENAI_API_KEY` | from 11.1 |
+    | `OPENAI_MODEL` | `gpt-6.1-sol` |
+    | `OPS_ALERT_EMAIL` | your email: told when WhatsApp or OpenAI stop serving VeenBot |
+    | `APP_VERSION` | the release or commit, recorded on support tickets |
+    | `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER`, `STT_API_KEY` | empty, or from 11.1 |
+
 - [ ] **Web project** (`veenix-web`):
   - Root directory `apps/web`, framework Next.js, region `sin1` (`apps/web/vercel.json`: `{ "regions": ["sin1"] }`).
   - Env:
-    - `BETTER_AUTH_URL=https://<web domain>`
-    - a new `BETTER_AUTH_SECRET`
-    - `MONGODB_URI`, `REDIS_URL`, `SMTP_URL`, `MAIL_FROM`
-    - `API_URL` and `NEXT_PUBLIC_API_URL` (`https://<api domain>`)
-    - `SIGNUP_MODE=open`
+
+    | Variable | Production value |
+    |---|---|
+    | `BETTER_AUTH_URL` | `https://<web domain>` |
+    | `BETTER_AUTH_SECRET` | new random value |
+    | `MONGODB_URI`, `REDIS_URL`, `SMTP_URL`, `MAIL_FROM` | same as the API |
+    | `API_URL`, `NEXT_PUBLIC_API_URL` | `https://<api domain>` |
+    | `STORAGE_ORIGIN` | `https://<account id>.r2.cloudflarestorage.com`, the origin of presigned links. **The build fails without it** (`next.config.mjs`), and images from anywhere else are blocked. |
+
 - [ ] **First deploy and one-time setup.** From your machine, with the production variables pulled into a local file that is never committed:
   ```bash
   vercel env pull apps/api/.env.production.local --environment=production --cwd apps/api
   (cd apps/api && set -a && . ./.env.production.local && set +a && pnpm db:indexes && pnpm storage:init)
   rm apps/api/.env.production.local
   ```
+  The search index and search entries are created by the API on startup and on every cron run; nothing to run for them.
 - [ ] **Smoke test.**
   - `https://<api domain>/v1/health` returns `{"ok":true}`.
   - Sign up, verify the email, set up MFA and create an organization.
-  - Upload a file, generate a PDF and email it.
-- [ ] **Before inviting customers:** go through the release-gate checklist in spec §18. Every box must be ticked.
+  - Upload a file (proves the R2 CORS policy), generate a PDF and email it.
+  - Ask VeenBot a question about a project.
+  - Raise a support ticket and see it in the operator console.
+  - Wait two minutes and check that no job is stuck `pending` past its `runAt` (proves the cron).
+- [ ] **Before inviting customers:**
+  - Go through the release-gate checklist in spec §18. Every box must be ticked. `pnpm audit --prod --audit-level high` was clean on 2026-12-07.
+  - The privacy notice and terms are live (see Constraints).
