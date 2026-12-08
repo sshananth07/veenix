@@ -47,7 +47,7 @@ export const auth = betterAuth({
       verify: ({ hash: stored, password }) => verify(stored, password),
     },
     sendResetPassword: async ({ user, url }) => {
-      await sendMail({ to: user.email, subject: "Reset your Veenix password", text: `Reset your password: ${url}\n\nThis link expires in 1 hour. If you didn't ask for it, ignore this email.` });
+      await sendMail({ to: user.email, subject: "Reset your Veenix password", text: `Hi ${user.name || "there"},\n\nSomeone asked to reset the password for your Veenix account. To choose a new password, open this link:\n\n${url}\n\nThe link expires in 1 hour. If you didn't ask for this, you can ignore this email and your password stays the same.\n\nThe Veenix team` });
     },
   },
   emailVerification: {
@@ -55,7 +55,7 @@ export const auth = betterAuth({
     sendOnSignIn: true, // the login page tells an unverified user a new link is on its way
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
-      await sendMail({ to: user.email, subject: "Verify your Veenix email", text: `Confirm your email address: ${url}` });
+      await sendMail({ to: user.email, subject: "Verify your Veenix email", text: `Hi ${user.name || "there"},\n\nThanks for signing up to Veenix. Please confirm your email address by opening this link:\n\n${url}\n\nIf you didn't create a Veenix account, you can ignore this email.\n\nThe Veenix team` });
     },
   },
   rateLimit: {
