@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
 import {
-  describeBrowser, type PlatformTicketDto, type TicketAttachmentDto, type TicketActivityDto, type TicketCategory, type TicketDto, type TicketEventDto, type TicketNoteInput,
+  describeBrowser, noticeEmail, type PlatformTicketDto, type TicketAttachmentDto, type TicketActivityDto, type TicketCategory, type TicketDto, type TicketEventDto, type TicketNoteInput,
   type TicketPropertiesInput, type TicketSummaryDto,
 } from "@veenix/shared";
 import { ctx, currentUser, getUser } from "../common/context";
@@ -182,8 +182,12 @@ export class TicketsService {
       for (const to of await UserModel.find({ _id: { $in: ids } }).select("email").lean()) {
         await queueMail({
           to: to.email,
-          subject: `${t.number}: ${body ? "the Veenix team replied" : `marked ${what}`}`,
-          text: `${body ? `${body}\n\n` : ""}Ticket ${t.number} is ${what}.\n\nOpen it: ${env.WEB_ORIGIN}/support/${id}`,
+          ...noticeEmail({
+            subject: `${t.number}: ${body ? "the Veenix team replied" : `marked ${what}`}`,
+            title: body ? `The Veenix team replied to ${t.number}` : `${t.number} is ${what}`,
+            body: `${body ? `${body}\n\n` : ""}Ticket ${t.number} is ${what}.`,
+            button: { href: `${env.WEB_ORIGIN}/support/${id}`, label: "Open the ticket" },
+          }),
         });
       }
       changed({ kind: "ticket", id: String(id) });

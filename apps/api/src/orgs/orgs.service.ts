@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { Types } from "mongoose";
-import type { InvitationDto, MeDto, MemberDto, OrgDto, Role } from "@veenix/shared";
+import { inviteEmail, type InvitationDto, type MeDto, type MemberDto, type OrgDto, type Role } from "@veenix/shared";
 import { ctx, currentUser } from "../common/context";
 import { forbidden, notFound, orgInactive, rule } from "../common/errors";
 import { tx } from "../common/tx";
@@ -154,15 +154,8 @@ export async function createInvitation(email: string, role: Role) {
     }]);
     const link = `${env.WEB_ORIGIN}/invite/${token}`;
     const org = await OrgModel.findById(c.orgId).lean();
-    await queueMail({
-      to: email,
-      subject: `You're invited to ${org!.companyName} on Veenix`,
-      text: `You've been invited to join ${org!.companyName} on Veenix.
-
-Accept the invitation: ${link}
-
-The link works once and expires in ${INVITE_DAYS} days.`,
-    });
+    const inviter = c.userId && await UserModel.findById(c.userId).select("name").lean();
+    await queueMail({ to: email, ...inviteEmail({ origin: env.WEB_ORIGIN, companyName: org!.companyName, inviterName: inviter ? inviter.name : null, role, link, days: INVITE_DAYS }) });
     await audit("member.invited", "invitation", inv._id, { email, role });
     return { id: String(inv._id), link: env.NODE_ENV === "production" ? undefined : link };
   });

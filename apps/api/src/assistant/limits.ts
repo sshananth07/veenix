@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { Types } from "mongoose";
 import type OpenAI from "openai";
-import { mytMonth, mytStartOfMonth } from "@veenix/shared";
+import { mytMonth, mytStartOfMonth, noticeEmail } from "@veenix/shared";
 import { ctx } from "../common/context";
 import { redis } from "../common/redis";
 import { env } from "../config/env";
@@ -98,10 +98,12 @@ async function warnOwners(orgId: string, total: number) {
   for (const u of users) {
     await queueMail({
       to: u.email,
-      subject: "VeenBot has used 80% of this month's allowance",
-      text: `Your organisation has used ${pct}% of this month's VeenBot allowance. At 100%, VeenBot stops until the 1st of next month, or until the Veenix team raises it.
-
-See it in Settings: ${env.WEB_ORIGIN}/settings#ai-usage`,
+      ...noticeEmail({
+        subject: "VeenBot has used 80% of this month's allowance",
+        title: `VeenBot is at ${pct}% of this month's allowance`,
+        body: `Your organisation has used ${pct}% of this month's VeenBot allowance. At 100%, VeenBot stops until the 1st of next month, or until the Veenix team raises it.`,
+        button: { href: `${env.WEB_ORIGIN}/settings#ai-usage`, label: "See usage in Settings" },
+      }),
     });
   }
 }

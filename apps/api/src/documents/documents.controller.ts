@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
-import { documentEmailInput, documentShareInput } from "@veenix/shared";
+import { documentEmail, documentEmailInput, documentShareInput } from "@veenix/shared";
 import { Can, RateLimit } from "../common/decorators";
 import { ctx } from "../common/context";
 import { notFound } from "../common/errors";
@@ -10,6 +10,8 @@ import { ZBody } from "../common/zod";
 import { loadOrg } from "../orgs/org.model";
 import { queueMail } from "../mail/mail";
 import { shareUrl } from "../storage/storage";
+import { ProjectModel } from "../projects/project.model";
+import { UserModel } from "../users/user.model";
 import { DocumentModel } from "./document.model";
 import { DOC_TYPES, DocumentsService, type DocType } from "./documents.service";
 import { storedFor } from "./stored";
@@ -33,11 +35,15 @@ export class DocumentsController {
   @Can("document:send") @RateLimit(30) @Post(":type/:id/email")
   async email(@Param("type") type: string, @Param("id") id: string, @ZBody(documentEmailInput) body: { to: string; message: string | null }) {
     const stored = await storedFor(docType(type), oid(id));
-    const org = await loadOrg();
+    const [org, sender, project] = await Promise.all([
+      loadOrg(),
+      UserModel.findById(ctx().userId).select("name email").lean(),
+      ProjectModel.findById(stored.projectId).select("name").lean(),
+    ]);
     await tx(() => queueMail({
       to: body.to,
-      subject: `${stored.filename.replace(/\.pdf$/, "")} from ${org.companyName}`,
-      text: `${body.message ?? "Please find the document attached."}\n\n${org.companyName}\n${org.companyPhone}`,
+      replyTo: sender?.email, // replies reach the person who sent it, not Veenix
+      ...documentEmail({ type, filename: stored.filename, projectName: project?.name ?? null, message: body.message, firm: { name: org.companyName, phone: org.companyPhone }, sender: sender?.name ?? null }),
       attachments: [{ filename: stored.filename, key: stored.key, contentType: "application/pdf" }],
       documentId: String(stored.documentId),
     }));

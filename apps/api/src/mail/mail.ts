@@ -9,6 +9,9 @@ export interface MailJob {
   to: string;
   subject: string;
   text: string;
+  /** The HTML version; without it the mail goes as plain text (ops alerts). */
+  html?: string;
+  replyTo?: string;
   attachments?: { filename: string; key: string; contentType: string }[];
   /** Set when the mail delivers a document, so plan 07 can record the outcome. */
   documentId?: string;
@@ -19,7 +22,7 @@ const transport = nodemailer.createTransport(env.SMTP_URL);
 
 export async function sendMailNow(job: MailJob) {
   const attachments = await Promise.all((job.attachments ?? []).map(async (a) => ({ filename: a.filename, content: await getObject(a.key), contentType: a.contentType })));
-  await transport.sendMail({ from: env.MAIL_FROM, to: job.to, subject: job.subject, text: job.text, attachments });
+  await transport.sendMail({ from: env.MAIL_FROM, to: job.to, replyTo: job.replyTo, subject: job.subject, text: job.text, html: job.html, attachments });
   if (job.documentId) {
     await DocumentModel.updateOne({ _id: job.documentId }, { $push: { sends: { channel: "email", to: job.to } } });
   }

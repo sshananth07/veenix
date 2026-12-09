@@ -130,7 +130,7 @@ describe("monthly allowance", () => {
     expect(mails.map((m) => (m.payload as { to: string }).to).sort()).toEqual(["boss2@firm.my", "boss@firm.my"]);
     const text = (mails[0].payload as { text: string }).text;
     expect(text).toContain("used 81% of this month's VeenBot allowance");
-    expect(text).not.toMatch(/US\$|RM|token/i); // firms see a share, never money
+    expect(text).not.toMatch(/US\$|\bRM\s?\d|token/i); // firms see a share, never money
   });
 
   it("the meter is this Malaysia month's usage rows as a whole percent of the allowance", async () => {

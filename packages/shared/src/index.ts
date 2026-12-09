@@ -18,3 +18,4 @@ export * from "./redirect";
 export * from "./profit";
 export * from "./checklist";
 export * from "./platform";
+export * from "./email";
