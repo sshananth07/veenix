@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { authClient } from "@/lib/auth-client";
+import { authClient, returnPath } from "@/lib/auth-client";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +37,7 @@ export default function SetupMfaPage() {
       onSubmit={async (f) => {
         const { error } = await authClient.twoFactor.verifyTotp({ code: String(f.get("code")) });
         if (error) return "That code didn't match. Try the newest code.";
-        router.push("/onboarding");
+        router.push(returnPath()); // an invitation, else "/", which sends a new user on to /onboarding
         return null;
       }}
     >

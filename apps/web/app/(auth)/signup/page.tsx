@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { authClient, returnPath } from "@/lib/auth-client";
 import { LogIn } from "lucide-react";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthLinkCard } from "@/components/auth/card";
@@ -18,7 +18,10 @@ export default function SignupPage() {
       links={<AuthLinkCard index={0} href="/login" icon={LogIn} title="Already have an account?" hint="Sign in instead." />}
       onSubmit={async (f) => {
         const email = String(f.get("email"));
-        const { error } = await authClient.signUp.email({ name: String(f.get("name")), email, password: String(f.get("password")), callbackURL: "/setup-mfa" });
+        // The verify link carries the way back (an invitation), since it may be opened on another device.
+        const next = returnPath();
+        const callbackURL = next === "/" ? "/setup-mfa" : `/setup-mfa?next=${encodeURIComponent(next)}`;
+        const { error } = await authClient.signUp.email({ name: String(f.get("name")), email, password: String(f.get("password")), callbackURL });
         if (error) return error.message ?? "Could not create the account";
         router.push(`/verify-email?email=${encodeURIComponent(email)}`);
         return null;
